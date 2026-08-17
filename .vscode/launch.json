@@ -1,4 +1,5 @@
 {
+<<<<<<< HEAD
     // Use IntelliSense to learn about possible attributes.
     // Hover to view descriptions of existing attributes.
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
@@ -11,10 +12,15 @@
             "request": "launch",
             "mainClass": "${file}"
         },
+=======
+    "version": "0.2.0",
+    "configurations": [
+>>>>>>> 716e4c0 (login)
         {
             "type": "java",
             "name": "Main",
             "request": "launch",
+<<<<<<< HEAD
             "mainClass": "com.sport.Main",
             "projectName": "sync",
             "vmArgs": [
@@ -25,5 +31,11 @@
             ]
         }
         
+=======
+            "mainClass": "com.example.Main",
+            "projectName": "api_binding",
+            "vmArgs": "--module-path \"C:/Users/Dell/OneDrive/Documents/Java 2026/Projects/javafx-sdk-21.0.12/lib\" --add-modules javafx.controls"
+        }
+>>>>>>> 716e4c0 (login)
     ]
 }
