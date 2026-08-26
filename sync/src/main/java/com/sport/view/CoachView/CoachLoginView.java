@@ -1,6 +1,7 @@
 package com.sport.view.CoachView;
 
 import com.sport.controller.CoachController.CoachController;
+import com.sport.model.CoachModel.CoachModel;
 import com.sport.view.AdminView.AdminLoginView;
 import com.sport.view.BusinessView.PartnerLoginView;
 import com.sport.view.Homepage.Footer;
@@ -78,8 +79,10 @@ public class CoachLoginView implements Runnable {
                 return;
             }
 
-            if (CoachController.login(email, pass)) {
-                AppSession.login("COACH", email, email);
+            CoachModel coach = CoachController.authenticate(email, pass);
+
+            if (coach != null) {
+                AppSession.login("COACH", coach.getName(), coach.getEmail());
                 new CoachDashboardView().run();
             } else {
                 showError(msg, "Invalid credentials. Try abhishek@coach.com / password123");
