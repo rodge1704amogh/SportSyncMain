@@ -1,6 +1,7 @@
 package com.sport.view.BusinessView;
 
 import com.sport.controller.BusinessController.BusinessController;
+import com.sport.model.BusinessModel.BusinessModel;
 import com.sport.view.AdminView.AdminLoginView;
 import com.sport.view.CoachView.CoachLoginView;
 import com.sport.view.Homepage.Footer;
@@ -78,8 +79,10 @@ public class PartnerLoginView implements Runnable {
                 return;
             }
 
-            if (BusinessController.login(email, pass)) {
-                AppSession.login("PARTNER", email, email);
+            BusinessModel business = BusinessController.authenticate(email, pass);
+
+            if (business != null) {
+                AppSession.login("PARTNER", business.getOwnerName(), business.getEmail());
                 new PartnerDashboardView().run();
             } else {
                 showError(msg, "Invalid credentials. Try rajesh@turfarena.com / password123");
