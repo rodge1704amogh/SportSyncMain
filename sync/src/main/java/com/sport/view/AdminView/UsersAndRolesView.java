@@ -15,7 +15,7 @@ public class UsersAndRolesView extends BorderPane {
 
     public UsersAndRolesView() {
         // Main Container Style
-        this.setStyle("-fx-background-color: #f8fafc;");
+        this.setStyle("-fx-background-color: #0d1117;");
 
         // 1. Sidebar (Dark Theme)
         VBox sidebar = buildSidebar();
@@ -44,7 +44,7 @@ public class UsersAndRolesView extends BorderPane {
 
         // Footer
         Label footer = new Label("© 2026 SportSync Technologies Pvt. Ltd. — Internal admin console. Sample data.");
-        footer.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px;");
+        footer.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
 
         mainContent.getChildren().addAll(topBar, headerSection, metricsGrid, bodySplit, footer);
 
@@ -61,7 +61,7 @@ public class UsersAndRolesView extends BorderPane {
         VBox sidebar = new VBox(12);
         sidebar.setPadding(new Insets(16, 12, 16, 12));
         sidebar.setPrefWidth(200);
-        sidebar.setStyle("-fx-background-color: #0f172a;");
+        sidebar.setStyle("-fx-background-color: #0d1117;");
 
         Label logo = new Label("SportSync");
         logo.setFont(Font.font("System", FontWeight.BOLD, 18));
@@ -87,17 +87,17 @@ public class UsersAndRolesView extends BorderPane {
 
         VBox healthCard = new VBox(4);
         healthCard.setPadding(new Insets(10));
-        healthCard.setStyle("-fx-background-color: #1e293b; -fx-background-radius: 8;");
+        healthCard.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8;");
 
         Label healthTag = new Label("PLATFORM HEALTH");
-        healthTag.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 9px; -fx-font-weight: bold;");
+        healthTag.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 9px; -fx-font-weight: bold;");
 
         Label healthVal = new Label("98.4%");
         healthVal.setFont(Font.font("System", FontWeight.BOLD, 18));
         healthVal.setTextFill(Color.web("#22c55e"));
 
         Label healthSub = new Label("Slot sync uptime, last 30 days");
-        healthSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 9px;");
+        healthSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 9px;");
 
         healthCard.getChildren().addAll(healthTag, healthVal, healthSub);
 
@@ -111,9 +111,9 @@ public class UsersAndRolesView extends BorderPane {
         btn.setAlignment(Pos.CENTER_LEFT);
         btn.setFont(Font.font("System", FontWeight.MEDIUM, 11));
         if (active) {
-            btn.setStyle("-fx-background-color: #1e293b; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 8 10;");
+            btn.setStyle("-fx-background-color: #161b22; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 8 10;");
         } else {
-            btn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; -fx-padding: 8 10;");
+            btn.setStyle("-fx-background-color: transparent; -fx-text-fill: #8b949e; -fx-padding: 8 10;");
         }
         return btn;
     }
@@ -126,19 +126,19 @@ public class UsersAndRolesView extends BorderPane {
         TextField search = new TextField();
         search.setPromptText("Search users, venues, booking IDs…");
         search.setPrefWidth(300);
-        search.setStyle("-fx-background-color: white; -fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 10; -fx-font-size: 11px;");
+        search.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 10; -fx-font-size: 11px;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Label avatar = new Label("MK");
-        avatar.setStyle("-fx-background-color: #e2e8f0; -fx-text-fill: #334155; -fx-font-weight: bold; -fx-padding: 6 8; -fx-background-radius: 20; -fx-font-size: 11px;");
+        avatar.setStyle("-fx-background-color: #21262d; -fx-text-fill: #c9d1d9; -fx-font-weight: bold; -fx-padding: 6 8; -fx-background-radius: 20; -fx-font-size: 11px;");
 
         VBox userDetail = new VBox(0);
         Label userName = new Label("Meera Kulkarni");
         userName.setFont(Font.font("System", FontWeight.BOLD, 11));
         Label userRole = new Label("Super admin");
-        userRole.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        userRole.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
         userDetail.getChildren().addAll(userName, userRole);
 
         HBox userBox = new HBox(8, avatar, userDetail);
@@ -155,13 +155,13 @@ public class UsersAndRolesView extends BorderPane {
 
         VBox titleBox = new VBox(2);
         Label tag = new Label("PEOPLE");
-        tag.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        tag.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
 
         Label title = new Label("Users & roles");
         title.setFont(Font.font("System", FontWeight.BOLD, 20));
 
         Label desc = new Label("Every player, coach, venue partner and admin on SportSync. Roles are assigned server-side — suspensions take effect on the next booking attempt.");
-        desc.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px;");
+        desc.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px;");
 
         titleBox.getChildren().addAll(tag, title, desc);
 
@@ -169,10 +169,10 @@ public class UsersAndRolesView extends BorderPane {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button importBtn = new Button("Import CSV");
-        importBtn.setStyle("-fx-background-color: white; -fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
+        importBtn.setStyle("-fx-background-color: #161b22; -fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
 
         Button inviteBtn = new Button("Invite admin");
-        inviteBtn.setStyle("-fx-background-color: #0f172a; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
+        inviteBtn.setStyle("-fx-background-color: #0d1117; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
 
         HBox actions = new HBox(8, importBtn, inviteBtn);
         actions.setAlignment(Pos.CENTER_RIGHT);
@@ -204,10 +204,10 @@ public class UsersAndRolesView extends BorderPane {
     private VBox createMetricCard(String title, String value, String sub, String subColorHex) {
         VBox card = new VBox(4);
         card.setPadding(new Insets(12));
-        card.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        card.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label t = new Label(title);
-        t.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        t.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
 
         Label v = new Label(value);
         v.setFont(Font.font("System", FontWeight.BOLD, 18));
@@ -223,14 +223,14 @@ public class UsersAndRolesView extends BorderPane {
     private VBox buildDirectoryCard() {
         VBox box = new VBox(10);
         box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        box.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         HBox dHeader = new HBox();
         VBox dTitles = new VBox(2);
         Label dTitle = new Label("Directory");
         dTitle.setFont(Font.font("System", FontWeight.BOLD, 13));
         Label dSub = new Label("10 of 48,210 accounts");
-        dSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        dSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
         dTitles.getChildren().addAll(dTitle, dSub);
 
         Region sp = new Region();
@@ -250,6 +250,7 @@ public class UsersAndRolesView extends BorderPane {
         // Users Directory Table
         TableView<UserRow> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setStyle("-fx-control-inner-background: #161b22; -fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 10;");
         table.setPrefHeight(280);
 
         TableColumn<UserRow, String> colUser = new TableColumn<>("USER");
@@ -297,9 +298,9 @@ public class UsersAndRolesView extends BorderPane {
         Button btn = new Button(text);
         btn.setFont(Font.font("System", FontWeight.BOLD, 10));
         if (active) {
-            btn.setStyle("-fx-background-color: #0f172a; -fx-text-fill: white; -fx-padding: 4 10; -fx-background-radius: 4;");
+            btn.setStyle("-fx-background-color: #0d1117; -fx-text-fill: white; -fx-padding: 4 10; -fx-background-radius: 4;");
         } else {
-            btn.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #475569; -fx-padding: 4 10; -fx-background-radius: 4;");
+            btn.setStyle("-fx-background-color: #161b22; -fx-text-fill: #475569; -fx-padding: 4 10; -fx-background-radius: 4;");
         }
         return btn;
     }
@@ -309,13 +310,13 @@ public class UsersAndRolesView extends BorderPane {
         VBox box = new VBox(12);
         box.setPrefWidth(260);
         box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        box.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label pTitle = new Label("Role permissions");
         pTitle.setFont(Font.font("System", FontWeight.BOLD, 13));
 
         Label pSub = new Label("What each role can do on SportSync");
-        pSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        pSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
 
         VBox list = new VBox(10,
             createRolePermissionGroup("Player", new String[]{"Book slots", "Join tournaments", "Book coaches"}),
@@ -331,7 +332,7 @@ public class UsersAndRolesView extends BorderPane {
     private VBox createRolePermissionGroup(String roleName, String[] permissions) {
         VBox group = new VBox(4);
         group.setPadding(new Insets(8));
-        group.setStyle("-fx-background-color: #f8fafc; -fx-background-radius: 6; -fx-border-color: #f1f5f9;");
+        group.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 6; -fx-border-color: #f1f5f9;");
 
         Label rLabel = new Label(roleName);
         rLabel.setFont(Font.font("System", FontWeight.BOLD, 11));
