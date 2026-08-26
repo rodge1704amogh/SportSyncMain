@@ -23,7 +23,7 @@ public class ListingsApprovalView extends VBox {
     public ListingsApprovalView() {
         this.setSpacing(14);
         this.setPadding(new Insets(16, 20, 16, 20));
-        this.setStyle("-fx-background-color: #f8fafc;");
+        this.setStyle("-fx-background-color: #0d1117;");
 
         // Header Section
         HBox header = buildHeaderSection();
@@ -52,13 +52,13 @@ public class ListingsApprovalView extends VBox {
 
         VBox titleBox = new VBox(2);
         Label tag = new Label("SUPPLY");
-        tag.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        tag.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
 
         Label title = new Label("Venues & listings approval");
         title.setFont(Font.font("System", FontWeight.BOLD, 20));
 
         Label desc = new Label("Approve new facilities, keep documents current and pull flagged venues off the marketplace before players notice.");
-        desc.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px;");
+        desc.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px;");
 
         titleBox.getChildren().addAll(tag, title, desc);
 
@@ -66,10 +66,10 @@ public class ListingsApprovalView extends VBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button downloadBtn = new Button("Download queue");
-        downloadBtn.setStyle("-fx-background-color: white; -fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
+        downloadBtn.setStyle("-fx-background-color: #161b22; -fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
 
         Button bulkBtn = new Button("Bulk approve verified");
-        bulkBtn.setStyle("-fx-background-color: #0f172a; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
+        bulkBtn.setStyle("-fx-background-color: #0d1117; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
 
         HBox actions = new HBox(8, downloadBtn, bulkBtn);
         actions.setAlignment(Pos.CENTER_RIGHT);
@@ -100,10 +100,10 @@ public class ListingsApprovalView extends VBox {
     private VBox createMetricCard(String title, String value, String sub, String subColorHex) {
         VBox card = new VBox(4);
         card.setPadding(new Insets(12));
-        card.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        card.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label t = new Label(title);
-        t.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        t.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
 
         Label v = new Label(value);
         v.setFont(Font.font("System", FontWeight.BOLD, 18));
@@ -119,11 +119,11 @@ public class ListingsApprovalView extends VBox {
         VBox card = new VBox(8);
         card.setPadding(new Insets(12));
         HBox.setHgrow(card, Priority.ALWAYS);
-        card.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        card.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         HBox top = new HBox();
         Label codeL = new Label(code);
-        codeL.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        codeL.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
         Label statusL = new Label("Pending");
@@ -134,7 +134,7 @@ public class ListingsApprovalView extends VBox {
         nameL.setFont(Font.font("System", FontWeight.BOLD, 14));
 
         Label subL = new Label(sub);
-        subL.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        subL.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
 
         HBox info = new HBox(16);
         info.getChildren().addAll(
@@ -142,7 +142,7 @@ public class ListingsApprovalView extends VBox {
             new Label("Price: " + price),
             new Label("Submitted: " + date)
         );
-        info.setStyle("-fx-font-size: 10px; -fx-text-fill: #334155;");
+        info.setStyle("-fx-font-size: 10px; -fx-text-fill: #c9d1d9;");
 
         Label sportsL = new Label("Sports: " + sports + "  |  Docs: " + docs);
         sportsL.setStyle("-fx-font-size: 10px; -fx-text-fill: #475569;");
@@ -155,7 +155,7 @@ public class ListingsApprovalView extends VBox {
         reject.setStyle("-fx-background-color: #fee2e2; -fx-text-fill: #dc2626; -fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 4 10; -fx-background-radius: 4;");
 
         Button req = new Button("Request info");
-        req.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 4 10; -fx-background-radius: 4;");
+        req.setStyle("-fx-background-color: #161b22; -fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 4 10; -fx-background-radius: 4;");
 
         btns.getChildren().addAll(approve, reject, req);
 
@@ -166,15 +166,16 @@ public class ListingsApprovalView extends VBox {
     private VBox buildInventoryTableCard() {
         VBox box = new VBox(10);
         box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        box.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label t = new Label("All listings");
         t.setFont(Font.font("System", FontWeight.BOLD, 13));
         Label sub = new Label("Marketplace inventory across Pune");
-        sub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        sub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
 
         TableView<VenueRow> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setStyle("-fx-control-inner-background: #161b22; -fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 10;");
         table.setPrefHeight(220);
 
         TableColumn<VenueRow, String> cVenue = new TableColumn<>("VENUE");

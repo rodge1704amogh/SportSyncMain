@@ -105,7 +105,12 @@ public class AdminLoginView implements Runnable {
 
                 VBox wrap = new VBox(strip, console);
                 VBox.setVgrow(console, Priority.ALWAYS);
-                Homepage.mystage.setScene(new Scene(wrap, 1280, 800));
+                Scene adminScene = new Scene(wrap, 1280, 800);
+                try {
+                    adminScene.getStylesheets().add(getClass().getResource("/css/dark-tables.css").toExternalForm());
+                } catch (Exception ignored) {
+                }
+                Homepage.mystage.setScene(adminScene);
                 Homepage.mystage.setTitle("SportSync - Admin Console");
             } else {
                 showError(msg, "Invalid credentials. Try admin@sportsync.com / password123");

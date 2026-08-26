@@ -19,7 +19,7 @@ public class AdminMainLayout extends BorderPane {
     private Button btnSupport;
 
     public AdminMainLayout() {
-        this.setStyle("-fx-background-color: #f8fafc;");
+        this.setStyle("-fx-background-color: #0d1117;");
 
         // 1. Fixed Sidebar
         this.setLeft(buildSidebar());
@@ -35,7 +35,7 @@ public class AdminMainLayout extends BorderPane {
         VBox sidebar = new VBox(12);
         sidebar.setPadding(new Insets(16, 12, 16, 12));
         sidebar.setPrefWidth(210);
-        sidebar.setStyle("-fx-background-color: #0f172a;");
+        sidebar.setStyle("-fx-background-color: #0d1117;");
 
         // Brand Logo
         Label logo = new Label("SportSync");
@@ -75,17 +75,17 @@ public class AdminMainLayout extends BorderPane {
         // Platform Health Status Card
         VBox healthCard = new VBox(4);
         healthCard.setPadding(new Insets(10));
-        healthCard.setStyle("-fx-background-color: #1e293b; -fx-background-radius: 8;");
+        healthCard.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8;");
 
         Label healthTag = new Label("PLATFORM HEALTH");
-        healthTag.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 9px; -fx-font-weight: bold;");
+        healthTag.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 9px; -fx-font-weight: bold;");
 
         Label healthVal = new Label("98.4%");
         healthVal.setFont(Font.font("System", FontWeight.BOLD, 18));
         healthVal.setTextFill(Color.web("#22c55e"));
 
         Label healthSub = new Label("Slot sync uptime, last 30 days");
-        healthSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 9px;");
+        healthSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 9px;");
 
         healthCard.getChildren().addAll(healthTag, healthVal, healthSub);
 
@@ -97,24 +97,24 @@ public class AdminMainLayout extends BorderPane {
         HBox topBar = new HBox(12);
         topBar.setPadding(new Insets(12, 20, 12, 20));
         topBar.setAlignment(Pos.CENTER_LEFT);
-        topBar.setStyle("-fx-background-color: white; -fx-border-color: #e2e8f0; -fx-border-width: 0 0 1 0;");
+        topBar.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-border-width: 0 0 1 0;");
 
         TextField search = new TextField();
         search.setPromptText("Search users, venues, booking IDs…");
         search.setPrefWidth(320);
-        search.setStyle("-fx-background-color: #f8fafc; -fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 10; -fx-font-size: 11px;");
+        search.setStyle("-fx-background-color: #0d1117; -fx-border-color: #30363d; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 10; -fx-font-size: 11px;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Label avatar = new Label("MK");
-        avatar.setStyle("-fx-background-color: #0f172a; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 6 8; -fx-background-radius: 20; -fx-font-size: 11px;");
+        avatar.setStyle("-fx-background-color: #0d1117; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 6 8; -fx-background-radius: 20; -fx-font-size: 11px;");
 
         VBox userDetail = new VBox(0);
         Label userName = new Label("Meera Kulkarni");
         userName.setFont(Font.font("System", FontWeight.BOLD, 11));
         Label userRole = new Label("Super admin");
-        userRole.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        userRole.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
         userDetail.getChildren().addAll(userName, userRole);
 
         HBox userBox = new HBox(8, avatar, userDetail);
@@ -129,7 +129,7 @@ public class AdminMainLayout extends BorderPane {
         btn.setMaxWidth(Double.MAX_VALUE);
         btn.setAlignment(Pos.CENTER_LEFT);
         btn.setFont(Font.font("System", FontWeight.MEDIUM, 11));
-        btn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; -fx-padding: 8 10;");
+        btn.setStyle("-fx-background-color: transparent; -fx-text-fill: #8b949e; -fx-padding: 8 10;");
         return btn;
     }
 
@@ -137,12 +137,12 @@ public class AdminMainLayout extends BorderPane {
     public void showPage(Node pageContent, Button activeBtn) {
         // Reset all buttons style
         for (Button btn : new Button[]{btnOverview, btnUsers, btnListings, btnBookings, btnAnalytics}) {
-            btn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; -fx-padding: 8 10;");
+            btn.setStyle("-fx-background-color: transparent; -fx-text-fill: #8b949e; -fx-padding: 8 10;");
         }
         
         // Active Button Highlight
         if (activeBtn != null) {
-            activeBtn.setStyle("-fx-background-color: #1e293b; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 8 10;");
+            activeBtn.setStyle("-fx-background-color: #161b22; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 8 10;");
         }
 
         // Put screen content into ScrollPane

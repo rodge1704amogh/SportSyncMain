@@ -1,54 +1,50 @@
 package com.sport.view.AdminView;
 
+import com.sport.controller.BusinessController.BusinessController;
+import com.sport.controller.CoachController.CoachController;
 import com.sport.controller.PlayerController.BookingController;
 import com.sport.controller.PlayerController.PlayerController;
-import javafx.geometry.Insets;
+import com.sport.controller.SupportController.SupportController;
+import com.sport.model.PlayerModel.BookingModel;
+import com.sport.model.SupportModel.SupportModel;
+import com.sport.view.Shared.PremiumUI;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 
-/**
- * Admin console - Overview page.
- * (Rebuilt on the shared codebase: the original file was copied from a
- * different project and depended on classes that were never pushed.
- * The sidebar screens - users, listings, bookings, analytics - are
- * Suraj-M's original work and are unchanged.)
- */
+import java.util.ArrayList;
+
 public class AdminDashbordView extends BorderPane {
 
     public AdminDashbordView() {
-        setPadding(new Insets(24));
-        setStyle("-fx-background-color: #f8fafc;");
+        setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+        setStyle(getStyle() + "; -fx-padding: 24;");
 
-        Label title = new Label("Platform overview");
-        title.setFont(Font.font("System", FontWeight.BOLD, 22));
-        title.setStyle("-fx-text-fill: #0f172a;");
+        VBox head = PremiumUI.glassCard(
+                PremiumUI.badge("ADMIN CONSOLE", PremiumUI.BLUE),
+                PremiumUI.title("Platform overview", 30),
+                PremiumUI.subtitle("Live counters from the Firestore-backed DAOs. Use the sidebar to open users, listings, bookings, analytics and the support desk.")
+        );
 
-        Label subtitle = new Label("Live counters from the Firestore-backed DAOs. Use the sidebar to open users, listings, bookings and analytics.");
-        subtitle.setWrapText(true);
-        subtitle.setMaxWidth(720);
-        subtitle.setStyle("-fx-text-fill: #64748b; -fx-font-size: 13px;");
-
-        HBox kpis = new HBox(16);
+        HBox kpis = new HBox(14);
         kpis.getChildren().addAll(
-                kpiCard("Registered players", String.valueOf(playerCount()), "#2563eb"),
-                kpiCard("Total bookings", String.valueOf(bookingCount()), "#16a34a"),
-                kpiCard("Venues listed", "3", "#d97706"),
-                kpiCard("Coaches onboard", "4", "#7c3aed"));
+                PremiumUI.statCard(String.valueOf(safePlayers()), "Registered players", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(safeBookings()), "Total bookings", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(safeCoaches()), "Coaches onboard", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(safeBusinesses()), "Partner venues", PremiumUI.GOLD));
 
-        Label foot = new Label("SportSync admin console - overview wired to live DAO data.");
-        foot.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px;");
-        BorderPane.setMargin(foot, new Insets(10, 0, 0, 0));
+        VBox content = new VBox(16, head, kpis, supportCard());
 
-        VBox center = new VBox(14, title, subtitle, kpis);
-        setCenter(center);
-        setBottom(foot);
+        VBox recent = recentBookingsCard();
+        if (recent != null) {
+            content.getChildren().add(recent);
+        }
+
+        setCenter(content);
     }
 
-    private int playerCount() {
+    private int safePlayers() {
         try {
             return PlayerController.getAllPlayers().size();
         } catch (Exception e) {
@@ -56,7 +52,7 @@ public class AdminDashbordView extends BorderPane {
         }
     }
 
-    private int bookingCount() {
+    private int safeBookings() {
         try {
             return BookingController.getAllBookings().size();
         } catch (Exception e) {
@@ -64,18 +60,78 @@ public class AdminDashbordView extends BorderPane {
         }
     }
 
-    private VBox kpiCard(String caption, String value, String color) {
-        VBox card = new VBox(6);
-        card.setPadding(new Insets(18));
-        card.setStyle("-fx-background-color: white; -fx-background-radius: 10;"
-                + " -fx-border-color: #e2e8f0; -fx-border-radius: 10;"
-                + " -fx-effect: dropshadow(gaussian, rgba(15,23,42,0.08), 8, 0, 0, 2);");
-        Label big = new Label(value);
-        big.setFont(Font.font("System", FontWeight.BOLD, 28));
-        big.setStyle("-fx-text-fill: " + color + ";");
-        Label cap = new Label(caption);
-        cap.setStyle("-fx-text-fill: #64748b; -fx-font-size: 12px;");
-        card.getChildren().addAll(big, cap);
-        return card;
+    private int safeCoaches() {
+        try {
+            return CoachController.getAllCoaches().size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private int safeBusinesses() {
+        try {
+            return BusinessController.getAllBusinesses().size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private VBox supportCard() {
+        int open = 0;
+        int resolved = 0;
+
+        try {
+            for (SupportModel ticket : SupportController.getAllTickets()) {
+                if (ticket.getStatus() != null && ticket.getStatus().equalsIgnoreCase("RESOLVED")) {
+                    resolved++;
+                } else {
+                    open++;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        HBox badges = new HBox(10,
+                PremiumUI.badge(open + " OPEN", open > 0 ? PremiumUI.GOLD : PremiumUI.GREEN),
+                PremiumUI.badge(resolved + " RESOLVED", PremiumUI.GREEN));
+
+        return PremiumUI.card(
+                PremiumUI.title("Support desk", 20),
+                PremiumUI.subtitle("User-submitted help requests. Open Support requests in the sidebar to resolve them."),
+                badges);
+    }
+
+    private VBox recentBookingsCard() {
+        try {
+            ArrayList<BookingModel> bookings = BookingController.getAllBookings();
+
+            VBox card = PremiumUI.card(PremiumUI.title("Recent bookings", 20));
+
+            if (bookings == null || bookings.isEmpty()) {
+                card.getChildren().add(PremiumUI.subtitle("No bookings yet."));
+                return card;
+            }
+
+            int shown = 0;
+            for (BookingModel booking : bookings) {
+                if (shown >= 5) {
+                    break;
+                }
+
+                HBox row = new HBox(10);
+                row.setStyle("-fx-background-color: #161b22; -fx-background-radius: 10; -fx-padding: 10 14 10 14;");
+                Label who = new Label(booking.getPlayerName() + "  -  " + booking.getVenueName()
+                        + "  -  " + booking.getBookingDate());
+                who.setStyle("-fx-text-fill: #c9d1d9; -fx-font-size: 13px;");
+                row.getChildren().addAll(who, PremiumUI.spacer(),
+                        PremiumUI.badge(booking.getStatus() == null ? "NEW" : booking.getStatus().toUpperCase(), PremiumUI.BLUE));
+                card.getChildren().add(row);
+                shown++;
+            }
+
+            return card;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

@@ -16,7 +16,7 @@ public class BookingsAndPaymentsView extends VBox {
     public BookingsAndPaymentsView() {
         this.setSpacing(14);
         this.setPadding(new Insets(16, 20, 16, 20));
-        this.setStyle("-fx-background-color: #f8fafc;");
+        this.setStyle("-fx-background-color: #0d1117;");
 
         // 1. Header Section
         HBox header = buildHeaderSection();
@@ -45,13 +45,13 @@ public class BookingsAndPaymentsView extends VBox {
 
         VBox titleBox = new VBox(2);
         Label tag = new Label("MONEY");
-        tag.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        tag.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
 
         Label title = new Label("Bookings & payments");
         title.setFont(Font.font("System", FontWeight.BOLD, 20));
 
         Label desc = new Label("Ledger of slots sold across venues and coaches, with refund, dispute and payout controls in one place.");
-        desc.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px;");
+        desc.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px;");
 
         titleBox.getChildren().addAll(tag, title, desc);
 
@@ -59,10 +59,10 @@ public class BookingsAndPaymentsView extends VBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button syncBtn = new Button("Sync gateway");
-        syncBtn.setStyle("-fx-background-color: white; -fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
+        syncBtn.setStyle("-fx-background-color: #161b22; -fx-border-color: #cbd5e1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
 
         Button payoutBtn = new Button("Release payouts");
-        payoutBtn.setStyle("-fx-background-color: #0f172a; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
+        payoutBtn.setStyle("-fx-background-color: #0d1117; -fx-text-fill: white; -fx-background-radius: 6; -fx-padding: 6 12; -fx-font-size: 11px; -fx-font-weight: bold;");
 
         HBox actions = new HBox(8, syncBtn, payoutBtn);
         actions.setAlignment(Pos.CENTER_RIGHT);
@@ -94,10 +94,10 @@ public class BookingsAndPaymentsView extends VBox {
     private VBox createMetricCard(String title, String value, String sub, String subColorHex) {
         VBox card = new VBox(4);
         card.setPadding(new Insets(12));
-        card.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        card.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label t = new Label(title);
-        t.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
+        t.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px; -fx-font-weight: bold;");
 
         Label v = new Label(value);
         v.setFont(Font.font("System", FontWeight.BOLD, 18));
@@ -113,14 +113,14 @@ public class BookingsAndPaymentsView extends VBox {
     private VBox buildBookingLedgerCard() {
         VBox box = new VBox(10);
         box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        box.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         HBox lHeader = new HBox();
         VBox lTitles = new VBox(2);
         Label lTitle = new Label("Booking ledger");
         lTitle.setFont(Font.font("System", FontWeight.BOLD, 13));
         Label lSub = new Label("Latest transactions across all venues");
-        lSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        lSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
         lTitles.getChildren().addAll(lTitle, lSub);
 
         Region sp = new Region();
@@ -140,6 +140,7 @@ public class BookingsAndPaymentsView extends VBox {
         // Table
         TableView<BookingLedgerRow> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setStyle("-fx-control-inner-background: #161b22; -fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 10;");
         table.setPrefHeight(210);
 
         TableColumn<BookingLedgerRow, String> colBook = new TableColumn<>("BOOKING");
@@ -190,9 +191,9 @@ public class BookingsAndPaymentsView extends VBox {
         Button btn = new Button(text);
         btn.setFont(Font.font("System", FontWeight.BOLD, 10));
         if (active) {
-            btn.setStyle("-fx-background-color: #0f172a; -fx-text-fill: white; -fx-padding: 4 10; -fx-background-radius: 4;");
+            btn.setStyle("-fx-background-color: #0d1117; -fx-text-fill: white; -fx-padding: 4 10; -fx-background-radius: 4;");
         } else {
-            btn.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #475569; -fx-padding: 4 10; -fx-background-radius: 4;");
+            btn.setStyle("-fx-background-color: #161b22; -fx-text-fill: #475569; -fx-padding: 4 10; -fx-background-radius: 4;");
         }
         return btn;
     }
@@ -201,15 +202,16 @@ public class BookingsAndPaymentsView extends VBox {
     private VBox buildPayoutBatchesCard() {
         VBox box = new VBox(10);
         box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        box.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label pTitle = new Label("Payout batches");
         pTitle.setFont(Font.font("System", FontWeight.BOLD, 13));
         Label pSub = new Label("Weekly settlement to venue partners and coaches");
-        pSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        pSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
 
         TableView<PayoutBatchRow> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setStyle("-fx-control-inner-background: #161b22; -fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 10;");
         table.setPrefHeight(150);
 
         TableColumn<PayoutBatchRow, String> cBatch = new TableColumn<>("BATCH");
@@ -255,13 +257,13 @@ public class BookingsAndPaymentsView extends VBox {
         VBox box = new VBox(10);
         box.setPrefWidth(260);
         box.setPadding(new Insets(12));
-        box.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #e2e8f0; -fx-border-radius: 8;");
+        box.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-border-color: #30363d; -fx-border-radius: 8;");
 
         Label rTitle = new Label("Refund policy");
         rTitle.setFont(Font.font("System", FontWeight.BOLD, 13));
 
         Label rSub = new Label("Applied automatically at cancellation");
-        rSub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
+        rSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
 
         VBox policyList = new VBox(8,
             createPolicyItem("> 6 hours before slot", "100% refund"),
@@ -277,7 +279,7 @@ public class BookingsAndPaymentsView extends VBox {
     private VBox createPolicyItem(String condition, String rule) {
         VBox item = new VBox(2);
         item.setPadding(new Insets(6, 8, 6, 8));
-        item.setStyle("-fx-background-color: #f8fafc; -fx-background-radius: 6; -fx-border-color: #f1f5f9;");
+        item.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 6; -fx-border-color: #f1f5f9;");
 
         Label cond = new Label(condition);
         cond.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
