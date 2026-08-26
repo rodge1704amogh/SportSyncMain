@@ -16,6 +16,7 @@ public class AdminMainLayout extends BorderPane {
     private Button btnListings;
     private Button btnBookings;
     private Button btnAnalytics;
+    private Button btnSupport;
 
     public AdminMainLayout() {
         this.setStyle("-fx-background-color: #f8fafc;");
@@ -54,6 +55,7 @@ public class AdminMainLayout extends BorderPane {
         btnListings = createNavBtn("Listings approval");
         btnBookings = createNavBtn("Bookings & payments");
         btnAnalytics = createNavBtn("Platform analytics");
+        btnSupport = createNavBtn("Support requests");
 
         // -------------------------------------------------------------
         // 🔥 येथे आपण सर्व ५ पेजेसना कॉल (Connect) केले आहे!
@@ -63,8 +65,9 @@ public class AdminMainLayout extends BorderPane {
         btnListings.setOnAction(e -> showPage(new ListingsApprovalView(), btnListings));
         btnBookings.setOnAction(e -> showPage(new BookingsAndPaymentsView(), btnBookings));
         btnAnalytics.setOnAction(e -> showPage(new PlatformAnalyticsView(), btnAnalytics));
+        btnSupport.setOnAction(e -> showPage(new SupportRequestsView(), btnSupport));
 
-        VBox navBox = new VBox(4, btnOverview, btnUsers, btnListings, btnBookings, btnAnalytics);
+        VBox navBox = new VBox(4, btnOverview, btnUsers, btnListings, btnBookings, btnAnalytics, btnSupport);
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
