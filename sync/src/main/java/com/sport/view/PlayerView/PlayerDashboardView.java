@@ -306,6 +306,7 @@ public class PlayerDashboardView implements Runnable {
         Button bookings = actionButton("My Bookings", () -> new BookingsView().run());
         Button coaches = actionButton("Find Coaches", () -> new CoachesView().run());
         Button tournaments = actionButton("Tournaments", () -> new TournamentsView().run());
+        Button organize = actionButton("🏆 Organize Tournament", () -> new com.sport.view.Shared.TournamentOrganizerView("PLAYER").run());
         Button notifications = actionButton("Notifications", () -> new NotificationCenterView().run());
         Button help = actionButton("Get Help", () -> new SupportView().run());
 

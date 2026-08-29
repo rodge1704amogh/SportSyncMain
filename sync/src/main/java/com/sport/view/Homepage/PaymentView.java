@@ -1,31 +1,42 @@
 package com.sport.view.Homepage;
 
-
-
-import com.sport.view.Shared.AppSession;
-import com.sport.view.Shared.AuthGuard;
 import com.sport.controller.PlayerController.BookingController;
 import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.PlayerView.PlayerBookingConfirmationView;
+import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.DemoState;
+import com.sport.controller.NotificationController.NotificationController;
+import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 
 public class PaymentView implements Runnable {
-    private String existingBookingId;
-    private String venueName;
-    private String sport;
-    private String bookingDate;
-    private String timeSlot;
-    private int durationHours;
-    private int playerCount;
-    private int amount;
-    private String source;
+
+    private static final String ACCENT = "#58a6ff";
+    private static final String[] METHODS = {"UPI", "Card", "Wallet"};
+
+    private final String existingBookingId;
+    private final String venueName;
+    private final String sport;
+    private final String bookingDate;
+    private final String timeSlot;
+    private final int durationHours;
+    private final int playerCount;
+    private final int amount;
+    private final String source;
+
+    private String selectedMethod = "UPI";
 
     public PaymentView() {
         this(null, "Turf Arena Baner", "Football", "Sat, 29 Aug 2026", "7:00 PM - 8:00 PM", 1, 10, 1125, "DEFAULT");
@@ -69,67 +80,106 @@ public class PaymentView implements Runnable {
             return;
         }
 
-        VBox content = new VBox(22);
-        content.setPadding(new Insets(30, 50, 35, 50));
-        content.setStyle("-fx-background-color: #0d1117;");
+        VBox page = new VBox(24);
+        page.setPadding(new Insets(28, 40, 40, 40));
+        page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
-        HBox topBar = new HBox();
-        Button backBtn = ghostButton("← Back to My Bookings");
-        backBtn.setOnAction(e -> new BookingsView().run());
-        topBar.getChildren().add(backBtn);
+        HBox header = new HBox(12);
+        header.setAlignment(Pos.CENTER_LEFT);
 
-        Label title = new Label("Secure Checkout");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 30));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        Button back = PremiumUI.ghostButton("← Back to My Bookings");
+        back.setOnAction(e -> new BookingsView().run());
 
-        Label subtitle = new Label("Demo payment gateway — no real money is charged.");
-        subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 14px;");
+        header.getChildren().addAll(back, PremiumUI.spacer(),
+                PremiumUI.badge("SECURE CHECKOUT", PremiumUI.GREEN));
+        page.getChildren().add(header);
 
-        HBox main = new HBox(22);
-        main.setAlignment(Pos.TOP_LEFT);
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
 
-        VBox paymentCard = new VBox(15);
-        paymentCard.setPrefWidth(560);
-        paymentCard.setPadding(new Insets(24));
-        paymentCard.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 14px; -fx-border-radius: 14px;");
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        left.getChildren().addAll(methodCard());
 
-        Label paymentTitle = new Label("Payment Method");
-        paymentTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        paymentTitle.setStyle("-fx-text-fill: #c9d1d9;");
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(summaryCard(), trustCard());
 
-        ComboBox<String> methodCombo = new ComboBox<>();
-        methodCombo.getItems().addAll("UPI", "Debit / Credit Card", "Wallet");
-        methodCombo.setValue("UPI");
-        styleInput(methodCombo);
+        body.getChildren().addAll(left, right);
+        page.getChildren().add(body);
 
-        TextField upiField = inputField("demo@upi");
-        TextField cardNameField = inputField("Aarav Sharma");
-        TextField cardNumberField = inputField("4242 4242 4242 4242");
+        BorderPane root = new BorderPane();
+        root.setTop(Navbar.getNavbar());
+        root.setCenter(PremiumUI.scroll(page));
+        root.setBottom(Footer.getFooter());
 
-        Label message = new Label();
-        message.setStyle("-fx-text-fill: #dc3545; -fx-font-size: 13px;");
+        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.mystage.setTitle("SportSync - Secure Checkout");
+    }
 
-        Button payButton = primaryButton("Pay ₹" + amount + " • Confirm Booking");
+    private VBox methodCard() {
+        VBox card = PremiumUI.card();
+        card.setPadding(new Insets(22));
 
-        payButton.setOnAction(e -> {
+        card.getChildren().add(PremiumUI.title("Payment method", 20));
+        card.getChildren().add(PremiumUI.small("Tap a method — demo gateway, no real money is charged."));
+
+        FlowPane chips = new FlowPane(8, 8);
+        ToggleGroup group = new ToggleGroup();
+
+        for (int i = 0; i < METHODS.length; i++) {
+            String method = METHODS[i];
+            ToggleButton chip = new ToggleButton(method);
+            chip.setToggleGroup(group);
+            styleChip(chip, i == 0);
+            if (i == 0) {
+                group.selectToggle(chip);
+            }
+            chip.setOnAction(e -> {
+                selectedMethod = method;
+                for (javafx.scene.Node node : chips.getChildren()) {
+                    if (node instanceof ToggleButton) {
+                        styleChip((ToggleButton) node, node == chip);
+                    }
+                }
+            });
+            chips.getChildren().add(chip);
+        }
+
+        card.getChildren().add(chips);
+
+        TextField upiField = field("demo@upi");
+        TextField cardNameField = field("Aarav Sharma");
+        TextField cardNumberField = field("4242 4242 4242 4242");
+
+        card.getChildren().add(PremiumUI.small("UPI ID"));
+        card.getChildren().add(upiField);
+        card.getChildren().add(PremiumUI.small("Cardholder name"));
+        card.getChildren().add(cardNameField);
+        card.getChildren().add(PremiumUI.small("Card number"));
+        card.getChildren().add(cardNumberField);
+
+        Label message = PremiumUI.small("");
+
+        Label bigTotal = PremiumUI.title("₹" + amount, 34);
+        bigTotal.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+        card.getChildren().addAll(bigTotal, PremiumUI.small("Total payable • " + venueName));
+
+        Button pay = PremiumUI.primaryButton("Pay ₹" + amount + " • Confirm Booking");
+        pay.setMaxWidth(Double.MAX_VALUE);
+        pay.setOnAction(e -> {
+            message.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
             message.setText("");
 
-            String method = methodCombo.getValue();
-            if (method == null || method.trim().isEmpty()) {
-                message.setText("Please select a payment method.");
-                return;
-            }
-
-            if ("UPI".equals(method) && upiField.getText().trim().isEmpty()) {
+            if ("UPI".equals(selectedMethod) && upiField.getText().trim().isEmpty()) {
                 message.setText("Please enter your UPI ID.");
                 return;
             }
 
-            if ("Debit / Credit Card".equals(method)) {
-                if (cardNameField.getText().trim().isEmpty() || cardNumberField.getText().trim().length() < 8) {
-                    message.setText("Please enter valid card details.");
-                    return;
-                }
+            if ("Card".equals(selectedMethod)
+                    && (cardNameField.getText().trim().isEmpty() || cardNumberField.getText().trim().length() < 8)) {
+                message.setText("Please enter valid card details.");
+                return;
             }
 
             DemoState.paymentDone = true;
@@ -144,107 +194,99 @@ public class PaymentView implements Runnable {
                 booking = BookingController.createBooking(AppSession.getDisplayName(), AppSession.getEmail(), venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount);
             }
 
+            NotificationController.sendBookingPass(booking);
             new PlayerBookingConfirmationView(booking).run();
         });
 
-        paymentCard.getChildren().addAll(
-                paymentTitle,
-                smallLabel("Payment Method"), methodCombo,
-                smallLabel("UPI ID"), upiField,
-                smallLabel("Cardholder Name"), cardNameField,
-                smallLabel("Card Number"), cardNumberField,
-                message,
-                payButton
+        card.getChildren().addAll(pay, message);
+        return card;
+    }
+
+    private TextField field(String text) {
+        TextField input = new TextField(text);
+        input.setPrefWidth(420);
+        input.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+                + " -fx-border-color: #30363d; -fx-border-radius: 8; -fx-background-radius: 8;"
+                + " -fx-padding: 9 12 9 12; -fx-prompt-text-fill: #8b949e; -fx-font-size: 13px;");
+        return input;
+    }
+
+    private VBox summaryCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Booking summary", 20);
+
+        card.getChildren().addAll(
+                title,
+                row("Venue", venueName),
+                row("Sport", sport),
+                row("Date", bookingDate),
+                row("Slot", timeSlot),
+                row("Duration", durationHours + " hour(s)"),
+                row("Players", String.valueOf(playerCount)),
+                totalRow("Total payable", "₹" + amount)
         );
 
-        VBox summaryCard = new VBox(12);
-        summaryCard.setPrefWidth(420);
-        summaryCard.setPadding(new Insets(24));
-        summaryCard.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 14px; -fx-border-radius: 14px;");
-
-        Label summaryTitle = new Label("Booking Summary");
-        summaryTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        summaryTitle.setStyle("-fx-text-fill: #c9d1d9;");
-
-        summaryCard.getChildren().addAll(
-                summaryTitle,
-                summaryRow("Venue", venueName),
-                summaryRow("Sport", sport),
-                summaryRow("Date", bookingDate),
-                summaryRow("Slot", timeSlot),
-                summaryRow("Duration", durationHours + " hour(s)"),
-                summaryRow("Players", String.valueOf(playerCount)),
-                totalRow("Total Payable", "₹" + amount)
-        );
-
-        main.getChildren().addAll(paymentCard, summaryCard);
-
-        content.getChildren().addAll(topBar, title, subtitle, main);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        return card;
     }
 
-    private Label smallLabel(String text) {
-        Label label = new Label(text);
-        label.setStyle("-fx-text-fill: #c9d1d9; -fx-font-weight: bold; -fx-font-size: 13px;");
-        return label;
-    }
+    private HBox row(String key, String value) {
+        HBox line = new HBox(10);
+        line.setAlignment(Pos.CENTER_LEFT);
 
-    private TextField inputField(String text) {
-        TextField field = new TextField(text);
-        styleInput(field);
-        return field;
-    }
-
-    private void styleInput(Control control) {
-        control.setPrefWidth(360);
-        control.setStyle("-fx-background-color: #1c2333; -fx-text-fill: #c9d1d9; -fx-border-color: #30363d; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 9 12;");
-    }
-
-    private HBox summaryRow(String key, String value) {
-        HBox row = new HBox(12);
-        Label k = new Label(key);
-        k.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        Label v = new Label(value);
-        v.setStyle("-fx-text-fill: #c9d1d9; -fx-font-weight: bold; -fx-font-size: 13px;");
+        Label k = PremiumUI.small(key);
+        Label v = PremiumUI.title(value, 14);
         v.setWrapText(true);
 
-        row.getChildren().addAll(k, spacer, v);
-        return row;
+        line.getChildren().addAll(k, PremiumUI.spacer(), v);
+        return line;
     }
 
     private HBox totalRow(String key, String value) {
-        HBox row = summaryRow(key, value);
-        row.setPadding(new Insets(14, 0, 0, 0));
-        return row;
+        HBox line = row(key, value);
+        Label v = (Label) line.getChildren().get(2);
+        v.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 18px; -fx-font-weight: bold;");
+        return line;
     }
 
-    private Button primaryButton(String text) {
-        Button button = new Button(text);
-        button.setMaxWidth(Double.MAX_VALUE);
-        button.setStyle("-fx-background-color: #2d5a4a; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 14px; -fx-padding: 11 24; -fx-background-radius: 8px; -fx-cursor: hand;");
-        return button;
+    private VBox trustCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Why it's safe", 20);
+
+        card.getChildren().addAll(
+                title,
+                trustRow("Instant confirmation & digital pass", PremiumUI.GREEN),
+                trustRow("Slot locked the moment you pay", ACCENT),
+                trustRow("Full refund on venue-side cancellation", "#d29922")
+        );
+
+        return card;
     }
 
-    private Button ghostButton(String text) {
-        Button button = new Button(text);
-        button.setStyle("-fx-background-color: transparent; -fx-text-fill: #58a6ff; -fx-font-weight: bold; -fx-font-size: 14px; -fx-cursor: hand;");
-        return button;
+    private HBox trustRow(String text, String color) {
+        HBox line = new HBox(10);
+        line.setAlignment(Pos.CENTER_LEFT);
+        line.setPadding(new Insets(10));
+        line.setStyle(
+                "-fx-background-color: #161b22;" +
+                "-fx-border-color: #30363d;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;"
+        );
+
+        Label dot = new Label("●");
+        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
+        Label t = PremiumUI.small(text);
+        t.setWrapText(true);
+
+        line.getChildren().addAll(dot, t);
+        return line;
+    }
+
+    private void styleChip(ToggleButton chip, boolean selected) {
+        chip.setStyle(selected
+                ? "-fx-background-color: #1f6feb; -fx-text-fill: white; -fx-background-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-font-weight: bold;"
+                : "-fx-background-color: #161b22; -fx-text-fill: #c9d1d9; -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
     }
 }

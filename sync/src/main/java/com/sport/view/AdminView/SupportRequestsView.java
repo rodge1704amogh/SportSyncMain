@@ -1,8 +1,10 @@
 package com.sport.view.AdminView;
 
 import com.sport.controller.SupportController.SupportController;
+import com.sport.controller.NotificationController.NotificationController;
 import com.sport.model.SupportModel.SupportModel;
 import com.sport.view.Shared.PremiumUI;
+import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -16,6 +18,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 
 public class SupportRequestsView extends BorderPane {
@@ -24,37 +28,43 @@ public class SupportRequestsView extends BorderPane {
     private Label statusLine;
     private Label openBadge;
     private Label resolvedBadge;
+    private Label updatedLabel;
+    private Button refreshButton;
 
     public SupportRequestsView() {
         setPadding(new Insets(24));
         setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
         Label title = PremiumUI.title("Support requests", 28);
-        Label subtitle = PremiumUI.subtitle("Tickets raised by SportSync users. Select a ticket, then mark it resolved when handled.");
+        Label subtitle = PremiumUI.subtitle("Tickets raised by players, coaches and partners. Select a ticket, then mark it resolved when handled.");
 
         openBadge = PremiumUI.badge("0 OPEN", PremiumUI.GOLD);
         resolvedBadge = PremiumUI.badge("0 RESOLVED", PremiumUI.GREEN);
 
-        HBox header = new HBox(12, title, PremiumUI.spacer(), openBadge, resolvedBadge);
+        updatedLabel = PremiumUI.small("Loading...");
+        refreshButton = PremiumUI.blueButton("↻ Refresh");
+        refreshButton.setOnAction(e -> loadTicketsAsync());
+
+        HBox refreshBox = new HBox(10, refreshButton, updatedLabel);
+        refreshBox.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+        HBox header = new HBox(12, title, PremiumUI.spacer(), openBadge, resolvedBadge, refreshBox);
 
         buildTable();
-
-        Button refresh = PremiumUI.blueButton("Refresh");
-        refresh.setOnAction(e -> loadTickets());
 
         Button resolve = PremiumUI.primaryButton("Mark Resolved");
         resolve.setOnAction(e -> resolveSelected());
 
         statusLine = PremiumUI.small("");
 
-        HBox actions = new HBox(12, refresh, resolve, statusLine);
+        HBox actions = new HBox(12, resolve, statusLine);
         actions.setPadding(new Insets(4, 0, 10, 0));
 
         VBox box = new VBox(10, header, subtitle, actions, table);
         VBox.setVgrow(table, Priority.ALWAYS);
         setCenter(box);
 
-        loadTickets();
+        loadTicketsAsync();
     }
 
     private void buildTable() {
@@ -102,12 +112,36 @@ public class SupportRequestsView extends BorderPane {
 
         table.getColumns().addAll(idCol, userCol, categoryCol, dateCol, statusCol, messageCol);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        table.setPlaceholder(new Label("No support requests yet - tickets submitted by players appear here."));
+        table.setPlaceholder(new Label("No support requests yet - tickets submitted by players, coaches and partners appear here."));
     }
 
-    private void loadTickets() {
-        ArrayList<SupportModel> tickets = SupportController.getAllTickets();
+    private void loadTicketsAsync() {
+        refreshButton.setDisable(true);
+        refreshButton.setText("↻ Refreshing...");
+        statusLine.setText("Fetching latest tickets from the network...");
 
+        new Thread(() -> {
+            try {
+                ArrayList<SupportModel> tickets = SupportController.getAllTickets();
+
+                Platform.runLater(() -> {
+                    populate(tickets);
+                    refreshButton.setDisable(false);
+                    refreshButton.setText("↻ Refresh");
+                    statusLine.setText("");
+                });
+            } catch (Exception e) {
+                System.out.println("Support refresh failed: " + e.getMessage());
+                Platform.runLater(() -> {
+                    refreshButton.setDisable(false);
+                    refreshButton.setText("↻ Refresh");
+                    statusLine.setText("Refresh failed - check your connection and try again.");
+                });
+            }
+        }).start();
+    }
+
+    private void populate(ArrayList<SupportModel> tickets) {
         int open = 0;
         int resolved = 0;
 
@@ -122,6 +156,9 @@ public class SupportRequestsView extends BorderPane {
         openBadge.setText(open + " OPEN");
         resolvedBadge.setText(resolved + " RESOLVED");
         table.setItems(FXCollections.observableArrayList(tickets));
+
+        updatedLabel.setText("Updated "
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM, hh:mm:ss a")));
     }
 
     private void resolveSelected() {
@@ -149,6 +186,7 @@ public class SupportRequestsView extends BorderPane {
 
         openBadge.setText(open + " OPEN");
         resolvedBadge.setText(resolved + " RESOLVED");
+        NotificationController.sendTicketResolved(selected);
         statusLine.setText("Ticket " + selected.getTicketId() + " marked as RESOLVED.");
     }
 }
