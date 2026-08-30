@@ -1,166 +1,39 @@
 package com.sport.view.Homepage;
 
-import com.sport.view.Shared.PlayerNavigation;
-
-
+import com.sport.controller.TournamentController.TournamentController;
+import com.sport.model.TournamentModel.TournamentModel;
+import com.sport.view.PlayerView.SupportView;
+import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
-/*import javafx.geometry.Insets;
+import com.sport.view.Shared.PlayerNavigation;
+import com.sport.view.Shared.PremiumUI;
+import com.sport.view.Shared.TournamentOrganizerView;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
-
-public class TournamentsView implements Runnable {
-    @Override
-    public void run() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(30, 40, 30, 40));
-        content.setAlignment(Pos.TOP_LEFT);
-
-        Label title = new Label("LIVE NOW");
-        title.setFont(Font.font("Arial", 28));
-        title.setStyle("-fx-font-weight: bold;");
-
-        Label subtitle = new Label("Tournaments accepting registrations");
-        subtitle.setFont(Font.font("Arial", 18));
-        subtitle.setStyle("-fx-text-fill: #555;");
-
-        Label desc = new Label("Register your team, pay the entry fee and track fixtures in real time.");
-        desc.setStyle("-fx-text-fill: #444;");
-
-        HBox tournamentGrid = new HBox(20);
-        tournamentGrid.setAlignment(Pos.CENTER_LEFT);
-        tournamentGrid.getChildren().addAll(
-            createTournamentCard("Pune Turf Cup", "Cricket", "Entry: ₹5000"),
-            createTournamentCard("Monsoon Box League", "Boxing", "Entry: ₹3000"),
-            createTournamentCard("Smash Open", "Badminton", "Entry: ₹2000")
-        );
-
-        content.getChildren().addAll(title, subtitle, desc, tournamentGrid);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: white; -fx-background-color: white;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
-    }
-
-    private VBox createTournamentCard(String name, String sport, String entry) {
-        VBox card = new VBox(5);
-        card.setPadding(new Insets(15, 20, 15, 20));
-        card.setStyle("-fx-background-color: #f8f9fa; -fx-border-color: #e0e0e0; -fx-border-radius: 8; -fx-background-radius: 8;");
-        card.setAlignment(Pos.CENTER_LEFT);
-        card.setPrefWidth(200);
-        Label nameLabel = new Label(name);
-        nameLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 16px;");
-        Label sportLabel = new Label(sport);
-        sportLabel.setStyle("-fx-text-fill: #555;");
-        Label entryLabel = new Label(entry);
-        entryLabel.setStyle("-fx-text-fill: #28a745; -fx-font-weight: bold;");
-        card.getChildren().addAll(nameLabel, sportLabel, entryLabel);
-        return card;
-    }
-}
-*/
-
-
-
-/*import javafx.geometry.Insets;
-import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.*;
-import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
-public class TournamentsView implements Runnable {
-    @Override
-    public void run() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(30, 40, 30, 40));
-
-        Label title = new Label("LIVE NOW");
-        title.setFont(Font.font("System", FontWeight.BOLD, 28));
-        title.setStyle("-fx-text-fill: #1a1a2e;");
-
-        Label subtitle = new Label("Tournaments accepting registrations");
-        subtitle.setFont(Font.font("System", 18));
-        subtitle.setStyle("-fx-text-fill: #555555;");
-
-        HBox tGrid = new HBox(20);
-        tGrid.getChildren().addAll(
-                createTournamentCard("Pune Turf Cup 2026", "Football", "22-24 Aug 2026", "₹3,500", "₹60,000"),
-                createTournamentCard("Monsoon Box League", "Cricket", "30 Aug 2026", "₹2,500", "₹35,000"),
-                createTournamentCard("Smash Open", "Badminton", "6 Sep 2026", "₹900", "₹20,000")
-        );
-
-        content.getChildren().addAll(title, subtitle, tGrid);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: white; -fx-background-color: white;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
-    }
-
-    private VBox createTournamentCard(String name, String sport, String dates, String fee, String prize) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(15, 15, 15, 15));
-        card.setPrefWidth(280);
-        card.setStyle("-fx-background-color: #f8f9fa; -fx-border-color: #e0e0e0; -fx-border-radius: 8; -fx-background-radius: 8;");
-
-        Label n = new Label(name);
-        n.setFont(Font.font("System", FontWeight.BOLD, 16));
-        Label s = new Label("Sport: " + sport);
-        s.setStyle("-fx-text-fill: #555555;");
-        Label d = new Label("Dates: " + dates);
-        d.setStyle("-fx-text-fill: #888888;");
-        Label f = new Label("Entry Fee: " + fee);
-        f.setStyle("-fx-text-fill: #28a745; -fx-font-weight: bold;");
-        Label p = new Label("Prize Pool: " + prize);
-        p.setStyle("-fx-text-fill: #f39c12; -fx-font-weight: bold;");
-
-        Button btn = new Button("View Details");
-        btn.setStyle("-fx-background-color: #007bff; -fx-text-fill: white; -fx-cursor: hand;");
-        btn.setOnAction(e -> new TournamentDetailView(name, sport, dates, fee, prize).run());
-
-        card.getChildren().addAll(n, s, d, f, p, btn);
-        HomeView.applyHoverEffect(card);
-        return card;
-    }
-}*/
-
-
-import javafx.geometry.Insets;
-import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.*;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
+import java.util.ArrayList;
 
 public class TournamentsView implements Runnable {
+
+    private final HBox statsBox = new HBox(16);
+    private final FlowPane filterChips = new FlowPane(8, 8);
+    private VBox listBox;
+
+    private ArrayList<TournamentModel> allCache = new ArrayList<>();
+    private String filterSport = "All";
 
     @Override
     public void run() {
@@ -168,76 +41,332 @@ public class TournamentsView implements Runnable {
             return;
         }
 
-        VBox content = new VBox(25);
-        content.setPadding(new Insets(30, 50, 30, 50));
-        content.setStyle("-fx-background-color: #0d1117;");
+        VBox page = new VBox(24);
+        page.setPadding(new Insets(28, 40, 40, 40));
+        page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
-        Label title = new Label("TOURNAMENTS & LEAGUES");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        listBox = new VBox(12);
 
-        Label sub = new Label("Register your squad for upcoming weekend tournaments across Pune.");
-        sub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 14px;");
+        page.getChildren().add(headerRow());
+        page.getChildren().add(hero());
+        page.getChildren().add(statsBox);
 
-        VBox tourneyList = new VBox(16);
-        tourneyList.getChildren().addAll(
-                createTournamentRow("Pune Turf Cup 2026", "⚽ Football • 5-a-side Knockouts", "22–24 Aug 2026 @ Turf Arena Baner", "12/16 teams", "₹60,000 Prize Pool", "₹3,500/team", 1),
-                createTournamentRow("Monsoon Box Cricket League", "🏏 Cricket • 8 Overs Round Robin", "30 Aug 2026 @ Greenfield Cricket Hub", "6/12 teams", "₹35,000 Prize Pool", "₹2,500/team", 2),
-                createTournamentRow("SmashPoint Doubles Open", "🏸 Badminton • Open Doubles", "6 Sep 2026 @ SmashPoint Kothrud", "24/32 teams", "₹20,000 Prize Pool", "₹900/team", 3)
-        );
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
 
-        content.getChildren().addAll(title, sub, tourneyList);
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        VBox listCard = PremiumUI.card();
+        listCard.getChildren().addAll(
+                PremiumUI.title("Tournaments on the network", 20),
+                filterChips,
+                listBox);
+        left.getChildren().add(listCard);
 
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(organizeCard(), howItWorksCard(), quickActionsCard());
+
+        body.getChildren().addAll(left, right);
+        page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
         root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
+        root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.mystage.setTitle("SportSync - Tournaments");
+
+        loadAsync();
     }
 
-    private VBox createTournamentRow(String name, String format, String dateLoc, String teams, String prize, String fee, int id) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(18));
-        card.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 12px; -fx-border-radius: 12px;");
+    private HBox headerRow() {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
 
-        HBox top = new HBox();
-        Label lblName = new Label(name);
-        lblName.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        lblName.setStyle("-fx-text-fill: #c9d1d9;");
+        Button back = PremiumUI.ghostButton(PlayerNavigation.backLabel());
+        back.setOnAction(e -> PlayerNavigation.goBack());
 
-        Region sp = new Region();
-        HBox.setHgrow(sp, Priority.ALWAYS);
+        row.getChildren().addAll(back, PremiumUI.spacer(),
+                PremiumUI.badge("PLAYER SESSION • " + AppSession.getDisplayName().toUpperCase(), "#58a6ff"));
+        return row;
+    }
 
-        Label lblFee = new Label(fee);
-        lblFee.setFont(Font.font("Segoe UI", FontWeight.BOLD, 16));
-        lblFee.setStyle("-fx-text-fill: #28a745;");
+    private VBox hero() {
+        VBox hero = PremiumUI.glassCard();
+        hero.setPadding(new Insets(26));
 
-        top.getChildren().addAll(lblName, sp, lblFee);
+        HBox badges = new HBox(9);
+        badges.getChildren().addAll(
+                PremiumUI.badge("TOURNAMENTS", "#58a6ff"),
+                PremiumUI.badge("LIVE FROM ALL CONSOLES", PremiumUI.GREEN),
+                PremiumUI.badge("PLAYERS • COACHES • PARTNERS", "#d29922")
+        );
 
-        Label lblFormat = new Label(format + "  •  " + dateLoc);
-        lblFormat.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
+        hero.getChildren().addAll(
+                badges,
+                PremiumUI.title("The competition never stops", 32),
+                PremiumUI.subtitle(
+                        "Every cup published on SportSync — by players, coaches or venue partners — lands here the moment it goes live. Register your team and track entry status."
+                )
+        );
+        return hero;
+    }
 
-        HBox bottom = new HBox();
-        Label lblMeta = new Label("👥 " + teams + "  •  🏆 " + prize);
-        lblMeta.setStyle("-fx-text-fill: #58a6ff; -fx-font-weight: bold; -fx-font-size: 13px;");
+    private VBox organizeCard() {
+        VBox card = PremiumUI.card();
 
-        Region sp2 = new Region();
-        HBox.setHgrow(sp2, Priority.ALWAYS);
+        Label title = PremiumUI.title("Host Your Own Cup", 20);
+        Label desc = PremiumUI.subtitle(
+                "Squad up and organize a tournament for the whole network — pick a venue, set the rules, publish in minutes."
+        );
 
-        Button btnView = new Button("Register Team");
-        btnView.setStyle("-fx-background-color: #2d5a4a; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 6 18; -fx-background-radius: 6px; -fx-cursor: hand;");
-        btnView.setOnAction(e -> new TournamentDetailView(id).run());
+        Button open = PremiumUI.primaryButton("🏆 Organize Tournament");
+        open.setMaxWidth(Double.MAX_VALUE);
+        open.setOnAction(e -> new TournamentOrganizerView("PLAYER").run());
 
-        bottom.getChildren().addAll(lblMeta, sp2, btnView);
-        card.getChildren().addAll(top, lblFormat, bottom);
+        card.getChildren().addAll(title, desc, open);
         return card;
+    }
+
+    private VBox howItWorksCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("How It Works", 20);
+
+        HBox r1 = stepRow("1", "Organizers publish cups from their consoles");
+        HBox r2 = stepRow("2", "You register your team and pay the entry fee");
+        HBox r3 = stepRow("3", "Fixtures publish once entry closes");
+
+        card.getChildren().addAll(title, r1, r2, r3);
+        return card;
+    }
+
+    private HBox stepRow(String step, String text) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(8, 10, 8, 10));
+
+        Label num = new Label(step);
+        num.setAlignment(Pos.CENTER);
+        num.setPrefSize(24, 24);
+        num.setStyle("-fx-background-color: #58a6ff; -fx-text-fill: white;"
+                + " -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 12px;");
+
+        Label t = PremiumUI.small(text);
+        t.setWrapText(true);
+
+        row.getChildren().addAll(num, t);
+        return row;
+    }
+
+    private VBox quickActionsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Quick Actions", 20);
+
+        Button explore = actionButton("Explore Venues");
+        explore.setOnAction(e -> new ExploreView().run());
+        Button coaches = actionButton("Find Coaches");
+        coaches.setOnAction(e -> new CoachesView().run());
+        Button bookings = actionButton("My Bookings");
+        bookings.setOnAction(e -> new BookingsView().run());
+        Button help = actionButton("Help & Support");
+        help.setOnAction(e -> new SupportView().run());
+
+        card.getChildren().addAll(title, explore, coaches, bookings, help);
+        return card;
+    }
+
+    private Button actionButton(String text) {
+        Button button = PremiumUI.ghostButton(text + " →");
+        button.setMaxWidth(Double.MAX_VALUE);
+        return button;
+    }
+
+    private void loadAsync() {
+        new Thread(() -> {
+            try {
+                ArrayList<TournamentModel> tournaments = TournamentController.getAllTournaments();
+                Platform.runLater(() -> populate(tournaments));
+            } catch (Exception e) {
+                System.out.println("Tournaments load failed: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private void populate(ArrayList<TournamentModel> tournaments) {
+        allCache = tournaments == null ? new ArrayList<>() : tournaments;
+
+        int open = 0;
+        int sports = 0;
+        ArrayList<String> seenSports = new ArrayList<>();
+        ArrayList<String> seenOrganizers = new ArrayList<>();
+        int organizers = 0;
+
+        for (TournamentModel tournament : allCache) {
+            if ("OPEN".equalsIgnoreCase(tournament.getStatus())) {
+                open++;
+            }
+            if (tournament.getSport() != null && !seenSports.contains(tournament.getSport())) {
+                seenSports.add(tournament.getSport());
+                sports++;
+            }
+            if (tournament.getOrganizerEmail() != null && !seenOrganizers.contains(tournament.getOrganizerEmail())) {
+                seenOrganizers.add(tournament.getOrganizerEmail());
+                organizers++;
+            }
+        }
+
+        statsBox.getChildren().setAll(
+                PremiumUI.statCard(String.valueOf(allCache.size()), "Tournaments", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(open), "Open for entry", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(sports), "Sports represented", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(organizers), "Organizers", PremiumUI.GOLD)
+        );
+
+        buildFilterChips(seenSports);
+        renderList();
+    }
+
+    private void buildFilterChips(ArrayList<String> sports) {
+        ToggleGroup group = new ToggleGroup();
+        filterChips.getChildren().clear();
+
+        ArrayList<String> options = new ArrayList<>();
+        options.add("All");
+        options.addAll(sports);
+
+        for (int i = 0; i < options.size(); i++) {
+            String text = options.get(i);
+            ToggleButton chip = new ToggleButton(text);
+            chip.setToggleGroup(group);
+            styleChip(chip, i == 0);
+            if (i == 0) {
+                group.selectToggle(chip);
+            }
+
+            chip.setOnAction(e -> {
+                filterSport = text;
+                for (javafx.scene.Node node : filterChips.getChildren()) {
+                    if (node instanceof ToggleButton) {
+                        styleChip((ToggleButton) node, node == chip);
+                    }
+                }
+                renderList();
+            });
+
+            filterChips.getChildren().add(chip);
+        }
+    }
+
+    private void styleChip(ToggleButton chip, boolean selected) {
+        if (selected) {
+            chip.setStyle("-fx-background-color: #1f6feb; -fx-text-fill: white;"
+                    + " -fx-background-radius: 14; -fx-padding: 7 14 7 14; -fx-font-size: 12px; -fx-font-weight: bold;");
+        } else {
+            chip.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+                    + " -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14;"
+                    + " -fx-padding: 7 14 7 14; -fx-font-size: 12px;");
+        }
+    }
+
+    private void renderList() {
+        listBox.getChildren().clear();
+
+        ArrayList<TournamentModel> visible = new ArrayList<>();
+        for (TournamentModel tournament : allCache) {
+            if ("All".equals(filterSport)
+                    || (tournament.getSport() != null && tournament.getSport().equalsIgnoreCase(filterSport))) {
+                visible.add(tournament);
+            }
+        }
+
+        if (visible.isEmpty()) {
+            listBox.getChildren().add(PremiumUI.subtitle(
+                    allCache.isEmpty()
+                            ? "No tournaments on the network yet — organize the first one from the panel on the right."
+                            : "No " + filterSport + " tournaments right now — check another sport."));
+            return;
+        }
+
+        for (TournamentModel tournament : visible) {
+            listBox.getChildren().add(tournamentRow(tournament));
+        }
+    }
+
+    private VBox tournamentRow(TournamentModel tournament) {
+        VBox row = PremiumUI.card();
+        row.setPadding(new Insets(14));
+
+        HBox line = new HBox(14);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        Label icon = new Label(sportIcon(tournament.getSport()));
+        icon.setAlignment(Pos.CENTER);
+        icon.setPrefSize(48, 48);
+        icon.setFont(Font.font("Segoe UI", FontWeight.BOLD, 22));
+        icon.setStyle("-fx-background-color: #21262d; -fx-background-radius: 14px;");
+
+        VBox info = new VBox(5);
+        Label name = PremiumUI.title(tournament.getName(), 17);
+        Label meta = PremiumUI.small(tournament.getSport() + " • " + tournament.getFormat()
+                + " • " + tournament.getVenue());
+        Label when = PremiumUI.small("📅 " + tournament.getDate() + " • " + tournament.getSlot()
+                + " • " + tournament.getMaxTeams() + " teams • Entry " + tournament.getEntryFee());
+        info.getChildren().addAll(name, meta, when);
+
+        if (tournament.getPrizes() != null && !tournament.getPrizes().isEmpty()) {
+            info.getChildren().add(PremiumUI.small("🏆 " + tournament.getPrizes()));
+        }
+
+        String organizerRole = tournament.getOrganizerRole() == null ? "PLAYER" : tournament.getOrganizerRole();
+        String roleColor = "PARTNER".equalsIgnoreCase(organizerRole) ? "#d29922"
+                : ("COACH".equalsIgnoreCase(organizerRole) ? "#a371f7" : "#58a6ff");
+        Label byName = PremiumUI.small("By " + tournament.getOrganizerName());
+        info.getChildren().add(byName);
+
+        VBox right = new VBox(8);
+        right.setAlignment(Pos.CENTER_RIGHT);
+
+        String status = tournament.getStatus() == null ? "OPEN" : tournament.getStatus();
+        boolean isOpen = "OPEN".equalsIgnoreCase(status);
+        right.getChildren().add(PremiumUI.badge(status + " • " + tournament.getTournamentId(),
+                isOpen ? "#3fb950" : "#8b949e"));
+        right.getChildren().add(PremiumUI.badge(organizerRole, roleColor));
+
+        if (isOpen) {
+            Button register = PremiumUI.primaryButton("Register Team");
+            register.setOnAction(e -> {
+                Alert alert = new Alert(Alert.AlertType.INFORMATION);
+                alert.setTitle("Team Registered");
+                alert.setHeaderText(tournament.getName());
+                alert.setContentText("Your team is in for " + tournament.getTournamentId() + "!\n\n"
+                        + "Entry: " + tournament.getEntryFee() + "\n"
+                        + "Organizer: " + tournament.getOrganizerName() + "\n\n"
+                        + "Fixtures will be published once registration closes.");
+                alert.showAndWait();
+            });
+            right.getChildren().add(register);
+        }
+
+        line.getChildren().addAll(icon, info, PremiumUI.spacer(), right);
+        row.getChildren().add(line);
+        return row;
+    }
+
+    private String sportIcon(String sport) {
+        String lower = sport == null ? "" : sport.toLowerCase();
+        if (lower.contains("cricket")) {
+            return "🏏";
+        }
+        if (lower.contains("football")) {
+            return "⚽";
+        }
+        if (lower.contains("badminton")) {
+            return "🏸";
+        }
+        return "🏆";
     }
 }

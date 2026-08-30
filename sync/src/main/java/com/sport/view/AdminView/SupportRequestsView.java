@@ -1,6 +1,8 @@
 package com.sport.view.AdminView;
 
+import com.sport.view.Shared.DarkTable;
 import com.sport.controller.SupportController.SupportController;
+import com.sport.controller.NotificationController.NotificationController;
 import com.sport.model.SupportModel.SupportModel;
 import com.sport.view.Shared.PremiumUI;
 import javafx.beans.property.SimpleStringProperty;
@@ -20,7 +22,7 @@ import java.util.ArrayList;
 
 public class SupportRequestsView extends BorderPane {
 
-    private final TableView<SupportModel> table = new TableView<>();
+    private final TableView<SupportModel> table = DarkTable.styled(new TableView<>());
     private Label statusLine;
     private Label openBadge;
     private Label resolvedBadge;
@@ -151,6 +153,7 @@ public class SupportRequestsView extends BorderPane {
 
         openBadge.setText(open + " OPEN");
         resolvedBadge.setText(resolved + " RESOLVED");
+        NotificationController.sendTicketResolved(selected);
         statusLine.setText("Ticket " + selected.getTicketId() + " marked as RESOLVED.");
     }
 }

@@ -1,63 +1,256 @@
 package com.sport.view.CoachView;
 
-
-import com.sport.view.Homepage.Footer;
-import com.sport.view.Homepage.Homepage;
-import com.sport.view.Homepage.Navbar;
+import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
-import javafx.scene.Scene;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 
-public class CoachEarningsView implements Runnable {
+public class CoachEarningsView extends VBox implements Runnable {
+
+    public CoachEarningsView() {
+        setSpacing(24);
+        setPadding(new Insets(28, 40, 40, 40));
+        setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+
+        getChildren().add(headerRow());
+        getChildren().add(hero());
+        getChildren().add(statsRow());
+
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
+
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        left.getChildren().addAll(ledgerCard());
+
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(payoutAccountCard(), squadSplitCard(), quickActionsCard());
+
+        body.getChildren().addAll(left, right);
+        getChildren().add(body);
+    }
 
     @Override
     public void run() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(25, 40, 25, 40));
-        content.setStyle("-fx-background-color: #0d1117;");
+        new CoachMainLayout("EARNINGS").run();
+    }
 
-        HBox topBar = new HBox();
-        Button backBtn = new Button("← Back to Coach Dashboard");
-        backBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #58a6ff; -fx-font-weight: bold; -fx-font-size: 14px; -fx-cursor: hand;");
-        backBtn.setOnAction(e -> new CoachDashboardView().run());
-        topBar.getChildren().add(backBtn);
+    private HBox headerRow() {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
 
-        Label title = new Label("Earnings & Payouts");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 24));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        Button back = PremiumUI.ghostButton("← Coach Dashboard");
+        back.setOnAction(e -> new CoachDashboardView().run());
 
-        VBox card = new VBox(12);
-        card.setPadding(new Insets(20));
-        card.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 12px;");
+        Label session = PremiumUI.badge("COACH SESSION • " + AppSession.getDisplayName().toUpperCase(), "#a371f7");
 
-        Label total = new Label("Total Lifetime Earnings: ₹18,500");
-        total.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        total.setStyle("-fx-text-fill: #28a745;");
+        row.getChildren().addAll(back, PremiumUI.spacer(), session);
+        return row;
+    }
 
-        Label pending = new Label("Pending Withdrawal: ₹2,400");
-        pending.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
+    private VBox hero() {
+        VBox hero = PremiumUI.glassCard();
+        hero.setPadding(new Insets(26));
 
-        Button btnWithdraw = new Button("Withdraw to Primary Bank");
-        btnWithdraw.setStyle("-fx-background-color: #2d5a4a; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 9 18; -fx-background-radius: 6px; -fx-cursor: hand;");
+        HBox badges = new HBox(9);
+        badges.getChildren().addAll(
+                PremiumUI.badge("EARNINGS & PAYOUTS", "#a371f7"),
+                PremiumUI.badge("SETTLEMENT • WEEKLY (FRI)", PremiumUI.BLUE),
+                PremiumUI.badge("₹2,400 READY TO WITHDRAW", PremiumUI.GOLD)
+        );
 
-        card.getChildren().addAll(total, pending, btnWithdraw);
-        content.getChildren().addAll(topBar, title, card);
+        Label title = PremiumUI.title("Get paid like a professional", 32);
+        Label subtitle = PremiumUI.subtitle(
+                "Session credits land in your SportSync wallet the moment a batch is completed, with weekly auto-settlements to your linked bank account."
+        );
 
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
+        HBox actions = new HBox(12);
 
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
+        Button withdraw = PremiumUI.primaryButton("Withdraw ₹2,400");
+        withdraw.setOnAction(e -> {
+            withdraw.setText("✓ Withdrawal requested • ₹2,400");
+            withdraw.setDisable(true);
+        });
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Button sessions = PremiumUI.ghostButton("Session Command Center");
+        sessions.setOnAction(e -> new CoachSessionsView().run());
+
+        actions.getChildren().addAll(withdraw, sessions);
+
+        hero.getChildren().addAll(badges, title, subtitle, actions);
+        return hero;
+    }
+
+    private HBox statsRow() {
+        HBox row = new HBox(16);
+        row.getChildren().addAll(
+                PremiumUI.statCard("₹18,500", "Lifetime earnings", PremiumUI.GREEN),
+                PremiumUI.statCard("₹4,800", "This month", PremiumUI.BLUE),
+                PremiumUI.statCard("₹2,400", "Pending withdrawal", PremiumUI.GOLD),
+                PremiumUI.statCard("₹750", "Avg per session", PremiumUI.PURPLE)
+        );
+        return row;
+    }
+
+    private VBox ledgerCard() {
+        VBox card = PremiumUI.card();
+
+        HBox header = PremiumUI.sectionHeader("Credits & Payouts Ledger", "Sessions →", () -> new CoachSessionsView().run());
+
+        HBox columns = new HBox(10);
+        columns.setAlignment(Pos.CENTER_LEFT);
+        columns.setPadding(new Insets(4, 14, 4, 14));
+
+        Label colDate = PremiumUI.small("DATE");
+        colDate.setPrefWidth(110);
+        Label colDesc = PremiumUI.small("ACTIVITY");
+        HBox.setHgrow(colDesc, Priority.ALWAYS);
+        colDesc.setMaxWidth(Double.MAX_VALUE);
+        Label colAmount = PremiumUI.small("AMOUNT");
+        columns.getChildren().addAll(colDate, colDesc, colAmount);
+
+        VBox list = new VBox(10);
+        list.getChildren().addAll(
+                ledgerRow("26 Aug", "Session payment • Evening Football Drill (12 athletes)", "+ ₹1,800", "#3fb950", "CREDITED"),
+                ledgerRow("25 Aug", "Session payment • Badminton Smash & Agility (6 athletes)", "+ ₹900", "#3fb950", "CREDITED"),
+                ledgerRow("22 Aug", "Weekly payout • HDFC ••4821", "− ₹4,200", "#d29922", "SETTLED"),
+                ledgerRow("21 Aug", "Session payment • Weekend Warrior Batch (14 athletes)", "+ ₹2,100", "#3fb950", "CREDITED"),
+                ledgerRow("19 Aug", "Session payment • Speed & Agility Ladder (8 athletes)", "+ ₹1,200", "#3fb950", "CREDITED"),
+                ledgerRow("15 Aug", "Weekly payout • HDFC ••4821", "− ₹3,600", "#d29922", "SETTLED"),
+                ledgerRow("Pending", "Withdrawal requested • to HDFC ••4821", "₹2,400", "#8b949e", "PROCESSING")
+        );
+
+        card.getChildren().addAll(header, columns, list);
+        return card;
+    }
+
+    private VBox ledgerRow(String date, String activity, String amount, String amountColor, String status) {
+        VBox row = PremiumUI.card();
+        row.setPadding(new Insets(12, 14, 12, 14));
+
+        HBox line = new HBox(10);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        Label d = PremiumUI.title(date, 14);
+        d.setPrefWidth(96);
+
+        VBox act = new VBox(3);
+        Label a = PremiumUI.title(activity, 14);
+        a.setWrapText(true);
+        Label s = PremiumUI.small(status);
+        act.getChildren().addAll(a, s);
+        HBox.setHgrow(act, Priority.ALWAYS);
+        act.setMaxWidth(Double.MAX_VALUE);
+
+        Label amt = PremiumUI.title(amount, 16);
+        amt.setStyle("-fx-text-fill: " + amountColor + "; -fx-font-weight: bold;");
+
+        line.getChildren().addAll(d, act, amt);
+        row.getChildren().add(line);
+        return row;
+    }
+
+    private VBox payoutAccountCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Payout Account", 20);
+
+        card.getChildren().addAll(
+                title,
+                detailRow("Bank", "HDFC Bank"),
+                detailRow("Account", "••4821 (Primary)"),
+                detailRow("UPI", "Linked ✓"),
+                detailRow("Settlement", "Weekly • Fridays"),
+                detailRow("Next payout", "Fri, 28 Aug")
+        );
+
+        Button withdraw = PremiumUI.primaryButton("Withdraw Pending ₹2,400");
+        withdraw.setMaxWidth(Double.MAX_VALUE);
+        withdraw.setOnAction(e -> {
+            withdraw.setText("✓ Withdrawal requested");
+            withdraw.setDisable(true);
+        });
+
+        card.getChildren().add(withdraw);
+        return card;
+    }
+
+    private HBox detailRow(String key, String value) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        Label k = PremiumUI.small(key);
+        Label v = PremiumUI.title(value, 14);
+
+        row.getChildren().addAll(k, PremiumUI.spacer(), v);
+        return row;
+    }
+
+    private VBox squadSplitCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Earnings By Squad", 20);
+
+        card.getChildren().addAll(
+                title,
+                splitRow("Football", 45, "#3fb950"),
+                splitRow("Badminton", 30, "#58a6ff"),
+                splitRow("Cricket", 25, "#a371f7")
+        );
+
+        return card;
+    }
+
+    private VBox splitRow(String squad, int pct, String color) {
+        VBox box = new VBox(6);
+        box.setPadding(new Insets(6, 0, 6, 0));
+
+        HBox top = new HBox(10);
+        top.setAlignment(Pos.CENTER_LEFT);
+
+        Label name = PremiumUI.title(squad, 14);
+        Label value = PremiumUI.small(pct + "% of earnings");
+
+        top.getChildren().addAll(name, PremiumUI.spacer(), value);
+
+        HBox track = new HBox();
+        track.setPrefHeight(8);
+        track.setStyle("-fx-background-color: #21262d; -fx-background-radius: 8px;");
+
+        Region fill = new Region();
+        fill.setPrefWidth(Math.max(6, 300 * pct / 100.0));
+        fill.setStyle("-fx-background-color: " + color + "; -fx-background-radius: 8px;");
+        track.getChildren().add(fill);
+
+        box.getChildren().addAll(top, track);
+        return box;
+    }
+
+    private VBox quickActionsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Quick Actions", 20);
+
+        Button dashboard = actionButton("Coach Dashboard");
+        dashboard.setOnAction(e -> new CoachDashboardView().run());
+        Button sessions = actionButton("Session Command Center");
+        sessions.setOnAction(e -> new CoachSessionsView().run());
+        Button students = actionButton("Student Progress");
+        students.setOnAction(e -> new CoachStudentsView().run());
+        Button kyc = actionButton("KYC Verification Form");
+        kyc.setOnAction(e -> new CoachKYCFormView().run());
+
+        card.getChildren().addAll(title, dashboard, sessions, students, kyc);
+        return card;
+    }
+
+    private Button actionButton(String text) {
+        Button button = PremiumUI.ghostButton(text + " →");
+        button.setMaxWidth(Double.MAX_VALUE);
+        return button;
     }
 }

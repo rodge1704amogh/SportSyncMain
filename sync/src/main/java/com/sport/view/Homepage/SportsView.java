@@ -1,202 +1,31 @@
 package com.sport.view.Homepage;
 
-import com.sport.view.Shared.PlayerNavigation;
-
-
+import com.sport.view.PlayerView.SupportView;
+import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
-/*import javafx.geometry.Insets;
-import javafx.geometry.Pos;
-import javafx.scene.Scene;
-import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
-import javafx.scene.text.Font;
-
-public class SportsView implements Runnable {
-    @Override
-    public void run() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(30, 40, 30, 40));
-        content.setAlignment(Pos.TOP_LEFT);
-
-        Label title = new Label("SPORTS");
-        title.setFont(Font.font("Arial", 28));
-        title.setStyle("-fx-font-weight: bold;");
-
-        Label subtitle = new Label("Pick a sport, we'll do the rest");
-        subtitle.setFont(Font.font("Arial", 18));
-        subtitle.setStyle("-fx-text-fill: #555;");
-
-        HBox sportsGrid = new HBox(20);
-        sportsGrid.setAlignment(Pos.CENTER_LEFT);
-        sportsGrid.getChildren().addAll(
-            createSportCard("🏏 Cricket"),
-            createSportCard("⚽ Football"),
-            createSportCard("🏸 Badminton"),
-            createSportCard("🏊 Swimming"),
-            createSportCard("🏀 Basketball")
-        );
-
-        Label popularTitle = new Label("🔥 Venues players are booking today");
-        popularTitle.setFont(Font.font("Arial", 18));
-        popularTitle.setStyle("-fx-font-weight: bold;");
-
-        HBox venueCards = new HBox(20);
-        venueCards.setAlignment(Pos.CENTER_LEFT);
-        venueCards.getChildren().addAll(
-            createVenueCard("Turf Arena", "Baner"),
-            createVenueCard("Smash Point", "Kothrud"),
-            createVenueCard("Greenfield Cricket", "Hinjawadi")
-        );
-
-        content.getChildren().addAll(title, subtitle, sportsGrid, popularTitle, venueCards);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: white; -fx-background-color: white;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
-    }
-
-    private VBox createSportCard(String emojiName) {
-        VBox card = new VBox();
-        card.setPadding(new Insets(20, 30, 20, 30));
-        card.setStyle("-fx-background-color: #f0f0f0; -fx-border-color: #ddd; -fx-border-radius: 10; -fx-background-radius: 10;");
-        card.setAlignment(Pos.CENTER);
-        Label label = new Label(emojiName);
-        label.setFont(Font.font("Arial", 18));
-        card.getChildren().add(label);
-        return card;
-    }
-
-    private VBox createVenueCard(String name, String location) {
-        VBox card = new VBox(5);
-        card.setPadding(new Insets(15, 20, 15, 20));
-        card.setStyle("-fx-background-color: #f8f9fa; -fx-border-color: #e0e0e0; -fx-border-radius: 8; -fx-background-radius: 8;");
-        card.setAlignment(Pos.CENTER_LEFT);
-        card.setPrefWidth(180);
-        Label nameLabel = new Label(name);
-        nameLabel.setStyle("-fx-font-weight: bold;");
-        Label locLabel = new Label(location);
-        locLabel.setStyle("-fx-text-fill: #666;");
-        card.getChildren().addAll(nameLabel, locLabel);
-        return card;
-    }
-}
-*/
-
-
-
-/*import javafx.geometry.Insets;
+import com.sport.view.Shared.PlayerNavigation;
+import com.sport.view.Shared.PremiumUI;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.*;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
 public class SportsView implements Runnable {
-    @Override
-    public void run() {
-        VBox content = new VBox(25);
-        content.setPadding(new Insets(30, 40, 30, 40));
 
-        Label title = new Label("SPORTS");
-        title.setFont(Font.font("System", FontWeight.BOLD, 28));
-        title.setStyle("-fx-text-fill: #1a1a2e;");
-
-        Label subtitle = new Label("Pick a sport, we'll do the rest");
-        subtitle.setFont(Font.font("System", 18));
-        subtitle.setStyle("-fx-text-fill: #555555;");
-
-        HBox sportsGrid = new HBox(15);
-        String[] sports = {"🏏 Cricket", "⚽ Football", "🏸 Badminton", "🏊 Swimming", "🏀 Basketball"};
-        for (String sport : sports) {
-            VBox card = new VBox(10);
-            card.setAlignment(Pos.CENTER);
-            card.setPrefSize(180, 120);
-            card.setStyle("-fx-background-color: #f8f9fa; -fx-border-color: #e0e0e0; -fx-border-radius: 8; -fx-background-radius: 8; -fx-cursor: hand;");
-            Label sLbl = new Label(sport);
-            sLbl.setFont(Font.font("System", FontWeight.BOLD, 16));
-            card.getChildren().add(sLbl);
-            HomeView.applyHoverEffect(card);
-            card.setOnMouseClicked(e -> new ExploreView().run());
-            sportsGrid.getChildren().add(card);
-        }
-
-        Label popularHeader = new Label("Popular Venues");
-        popularHeader.setFont(Font.font("System", FontWeight.BOLD, 22));
-        popularHeader.setStyle("-fx-text-fill: #1a1a2e;");
-
-        HBox venueGrid = new HBox(20);
-        venueGrid.getChildren().addAll(
-                createVenueCard("Turf Arena Baner", "Baner, Pune", "Football & Cricket", 1),
-                createVenueCard("SmashPoint Badminton", "Kothrud, Pune", "Badminton & Pickleball", 2),
-                createVenueCard("Greenfield Cricket Hub", "Hinjawadi, Pune", "Cricket & Box Turf", 3)
-        );
-
-        content.getChildren().addAll(title, subtitle, sportsGrid, popularHeader, venueGrid);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: white; -fx-background-color: white;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
-    }
-
-    private VBox createVenueCard(String name, String location, String sports, int id) {
-        VBox card = new VBox(8);
-        card.setPadding(new Insets(15, 15, 15, 15));
-        card.setPrefWidth(260);
-        card.setStyle("-fx-background-color: #f8f9fa; -fx-border-color: #e0e0e0; -fx-border-radius: 8; -fx-background-radius: 8;");
-
-        Label n = new Label(name);
-        n.setFont(Font.font("System", FontWeight.BOLD, 16));
-        Label l = new Label("📍 " + location);
-        l.setStyle("-fx-text-fill: #555555;");
-        Label s = new Label("🏷️ " + sports);
-        s.setStyle("-fx-text-fill: #888888;");
-
-        Button btn = new Button("View Venue");
-        btn.setStyle("-fx-background-color: #28a745; -fx-text-fill: white; -fx-cursor: hand;");
-        btn.setOnAction(e -> new VenueDetailView(id).run());
-
-        card.getChildren().addAll(n, l, s, btn);
-        HomeView.applyHoverEffect(card);
-        return card;
-    }
-}*/
-
-
-import javafx.geometry.Insets;
-import javafx.scene.Cursor;
-import javafx.scene.Scene;
-import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.*;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
-
-public class SportsView implements Runnable {
+    private static final String[][] SPORTS = {
+            {"🏏", "Cricket", "Nets • Box Cricket • Turf"},
+            {"⚽", "Football", "5-a-side • 7-a-side Turf"},
+            {"🏸", "Badminton", "Wooden & Synthetic Courts"},
+            {"🏊", "Swimming", "Half-Olympic Pools"},
+            {"🏀", "Basketball", "Indoor Synthetic Courts"},
+            {"🎾", "Tennis", "Hard & Clay Courts"}
+    };
 
     @Override
     public void run() {
@@ -204,69 +33,215 @@ public class SportsView implements Runnable {
             return;
         }
 
-        VBox content = new VBox(25);
-        content.setPadding(new Insets(30, 50, 30, 50));
-        content.setStyle("-fx-background-color: #0d1117;");
+        VBox page = new VBox(24);
+        page.setPadding(new Insets(28, 40, 40, 40));
+        page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
-        Label title = new Label("ALL SPORTS");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        page.getChildren().add(headerRow());
+        page.getChildren().add(hero());
+        page.getChildren().add(statsRow());
 
-        Label sub = new Label("Pick a sport to explore verified courts, available time slots and specialized coaches.");
-        sub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 14px;");
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
 
-        HBox grid1 = new HBox(16);
-        grid1.getChildren().addAll(
-                createSportTile("🏏 Cricket", "42 venues nearby", "Indoor nets & box pitches"),
-                createSportTile("⚽ Football", "38 venues nearby", "5-a-side & 7-a-side turfs"),
-                createSportTile("🏸 Badminton", "56 venues nearby", "BWF-standard wooden courts"),
-                createSportTile("🏓 Pickleball", "17 venues nearby", "Synthetic outdoor courts")
-        );
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        left.getChildren().addAll(sportsCard(), venuesCard());
 
-        HBox grid2 = new HBox(16);
-        grid2.getChildren().addAll(
-                createSportTile("🎾 Tennis", "21 venues nearby", "Clay & hard court options"),
-                createSportTile("🏊 Swimming", "14 venues nearby", "Olympic 25m & 50m pools"),
-                createSportTile("🎮 Gaming Lounge", "23 venues nearby", "PS5 & tournament hubs"),
-                createSportTile("🎱 8-Ball Pool", "19 venues nearby", "Standard English tables")
-        );
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(stepsCard(), quickActionsCard());
 
-        content.getChildren().addAll(title, sub, grid1, grid2);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        body.getChildren().addAll(left, right);
+        page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
         root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
+        root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.mystage.setTitle("SportSync - Sports");
     }
 
-    private VBox createSportTile(String name, String count, String desc) {
-        VBox box = new VBox(8);
-        box.setPrefWidth(270);
-        box.setPadding(new Insets(20));
-        box.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 12px; -fx-border-radius: 12px;");
+    private HBox headerRow() {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
 
-        Label lblName = new Label(name);
-        lblName.setFont(Font.font("Segoe UI", FontWeight.BOLD, 17));
-        lblName.setStyle("-fx-text-fill: #c9d1d9;");
+        Button back = PremiumUI.ghostButton(PlayerNavigation.backLabel());
+        back.setOnAction(e -> PlayerNavigation.goBack());
 
-        Label lblCount = new Label(count);
-        lblCount.setStyle("-fx-text-fill: #28a745; -fx-font-weight: bold; -fx-font-size: 13px;");
+        row.getChildren().addAll(back, PremiumUI.spacer(),
+                PremiumUI.badge("PLAYER SESSION • " + AppSession.getDisplayName().toUpperCase(), "#58a6ff"));
+        return row;
+    }
 
-        Label lblDesc = new Label(desc);
-        lblDesc.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+    private VBox hero() {
+        VBox hero = PremiumUI.glassCard();
+        hero.setPadding(new Insets(26));
 
-        box.getChildren().addAll(lblName, lblCount, lblDesc);
-        box.setCursor(Cursor.HAND);
-        box.setOnMouseClicked(e -> AuthGuard.requirePlayer(() -> new ExploreView().run()));
-        return box;
+        HBox badges = new HBox(9);
+        badges.getChildren().addAll(
+                PremiumUI.badge("SPORTS", "#58a6ff"),
+                PremiumUI.badge("6 SPORTS • 3 PRO VENUES", PremiumUI.GREEN),
+                PremiumUI.badge("PUNE NETWORK", PremiumUI.GOLD)
+        );
+
+        hero.getChildren().addAll(
+                badges,
+                PremiumUI.title("Pick a sport, we do the rest", 32),
+                PremiumUI.subtitle(
+                        "Tap a sport to jump straight into live venue availability — every SportSync venue is verified and rated by players."
+                )
+        );
+        return hero;
+    }
+
+    private HBox statsRow() {
+        HBox row = new HBox(16);
+        row.getChildren().addAll(
+                PremiumUI.statCard("6", "Sports to play", PremiumUI.BLUE),
+                PremiumUI.statCard("3", "Pro venues", PremiumUI.GREEN),
+                PremiumUI.statCard("07 AM – 11 PM", "Daily availability", PremiumUI.PURPLE),
+                PremiumUI.statCard("₹400+", "Rates starting at", PremiumUI.GOLD)
+        );
+        return row;
+    }
+
+    private VBox sportsCard() {
+        VBox card = PremiumUI.card();
+
+        HBox header = PremiumUI.sectionHeader("Browse by sport", "All venues →", () -> new ExploreView().run());
+
+        HBox grid = new HBox(14);
+        grid.setAlignment(Pos.TOP_LEFT);
+
+        for (String[] sport : SPORTS) {
+            grid.getChildren().add(sportTile(sport[0], sport[1], sport[2]));
+        }
+
+        card.getChildren().addAll(header, grid);
+        return card;
+    }
+
+    private VBox sportTile(String icon, String name, String blurb) {
+        VBox tile = PremiumUI.card();
+        tile.setPadding(new Insets(16));
+        tile.setPrefWidth(238);
+        tile.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d;"
+                + " -fx-background-radius: 14px; -fx-border-radius: 14px; -fx-cursor: hand;");
+
+        Label ic = new Label(icon);
+        ic.setFont(Font.font("Segoe UI", 30));
+
+        Label title = PremiumUI.title(name, 18);
+        Label sub = PremiumUI.small(blurb);
+
+        Label action = PremiumUI.small("Browse venues →");
+        action.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px; -fx-font-weight: bold;");
+
+        tile.getChildren().addAll(ic, title, sub, action);
+        tile.setOnMouseClicked(e -> new ExploreView(name).run());
+        return tile;
+    }
+
+    private VBox venuesCard() {
+        VBox card = PremiumUI.card();
+
+        HBox header = PremiumUI.sectionHeader("🔥 Venues players are booking today", "Explore all →", () -> new ExploreView().run());
+
+        VBox list = new VBox(12);
+        list.getChildren().addAll(
+                venueRow("⚽", "Turf Arena Baner", "Football 7s • Box Cricket", "₹900/hr • 07 AM – 11 PM", "LIVE", 1),
+                venueRow("🏸", "Smash Point Kothrud", "Badminton • 4 courts", "₹400/hr • 06 AM – 10 PM", "LIVE", 2),
+                venueRow("🏏", "Greenfield Cricket Hub", "Cricket Nets • Box Cricket", "₹1,200/hr • 06 AM – 09 PM", "LIVE", 3)
+        );
+
+        card.getChildren().addAll(header, list);
+        return card;
+    }
+
+    private VBox venueRow(String icon, String name, String sports, String meta, String status, int venueId) {
+        VBox row = PremiumUI.card();
+        row.setPadding(new Insets(14));
+
+        HBox line = new HBox(14);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        Label ic = new Label(icon);
+        ic.setAlignment(Pos.CENTER);
+        ic.setPrefSize(48, 48);
+        ic.setFont(Font.font("Segoe UI", FontWeight.BOLD, 22));
+        ic.setStyle("-fx-background-color: #21262d; -fx-background-radius: 14px;");
+
+        VBox info = new VBox(5);
+        info.getChildren().addAll(
+                PremiumUI.title(name, 17),
+                PremiumUI.small(sports + " • " + meta)
+        );
+
+        Button open = PremiumUI.ghostButton("View & Book →");
+        open.setOnAction(e -> new VenueDetailView(venueId).run());
+
+        line.getChildren().addAll(ic, info, PremiumUI.spacer(), PremiumUI.badge(status, "#3fb950"), open);
+        row.getChildren().add(line);
+        return row;
+    }
+
+    private VBox stepsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Booking in 3 Steps", 20);
+
+        card.getChildren().addAll(
+                title,
+                stepRow("1", "Pick a sport or venue and choose your slot"),
+                stepRow("2", "Pay instantly — UPI ready, confirmation in seconds"),
+                stepRow("3", "Carry your digital pass to venue check-in")
+        );
+
+        return card;
+    }
+
+    private HBox stepRow(String step, String text) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(8, 10, 8, 10));
+
+        Label num = new Label(step);
+        num.setAlignment(Pos.CENTER);
+        num.setPrefSize(24, 24);
+        num.setStyle("-fx-background-color: #58a6ff; -fx-text-fill: white;"
+                + " -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 12px;");
+
+        Label t = PremiumUI.small(text);
+        t.setWrapText(true);
+
+        row.getChildren().addAll(num, t);
+        return row;
+    }
+
+    private VBox quickActionsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Quick Actions", 20);
+
+        Button coaches = actionButton("Find Coaches");
+        coaches.setOnAction(e -> new CoachesView().run());
+        Button tournaments = actionButton("Tournaments");
+        tournaments.setOnAction(e -> new TournamentsView().run());
+        Button bookings = actionButton("My Bookings");
+        bookings.setOnAction(e -> new BookingsView().run());
+        Button help = actionButton("Help & Support");
+        help.setOnAction(e -> new SupportView().run());
+
+        card.getChildren().addAll(title, coaches, tournaments, bookings, help);
+        return card;
+    }
+
+    private Button actionButton(String text) {
+        Button button = PremiumUI.ghostButton(text + " →");
+        button.setMaxWidth(Double.MAX_VALUE);
+        return button;
     }
 }

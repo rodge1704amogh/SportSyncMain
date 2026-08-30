@@ -1,18 +1,21 @@
 package com.sport.view.Homepage;
 
-import com.sport.view.Shared.PlayerNavigation;
-
-
-import com.sport.view.Shared.AuthGuard;
 import com.sport.controller.PlayerController.BookingController;
 import com.sport.model.PlayerModel.BookingModel;
-import com.sport.view.PlayerView.PlayerBookingConfirmationView;
+import com.sport.view.PlayerView.SupportView;
+import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.AuthGuard;
+import com.sport.view.Shared.PlayerNavigation;
+import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.*;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
@@ -26,165 +29,301 @@ public class BookingsView implements Runnable {
             return;
         }
 
-        VBox content = new VBox(22);
-        content.setPadding(new Insets(28, 50, 35, 50));
-        content.setStyle("-fx-background-color: #0d1117;");
+        ArrayList<BookingModel> bookings = getPlayerBookings();
 
-        HBox topBar = new HBox();
-        Button backBtn = ghostButton(PlayerNavigation.backLabel());
-        backBtn.setOnAction(e -> PlayerNavigation.goBack());
-        topBar.getChildren().add(backBtn);
+        int confirmed = 0;
+        int pending = 0;
+        int paidValue = 0;
 
-        Label title = new Label("My Bookings");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 30));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        for (BookingModel booking : bookings) {
+            if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
+                confirmed++;
+                paidValue += booking.getAmount();
+            } else {
+                pending++;
+            }
+        }
 
-        Label subtitle = new Label("Track upcoming reservations, pending payments and confirmed venue passes.");
-        subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 14px;");
+        VBox page = new VBox(24);
+        page.setPadding(new Insets(28, 40, 40, 40));
+        page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
         HBox stats = new HBox(16);
-        ArrayList<BookingModel> bookings = BookingController.getAllBookings();
-
-        int paidCount = 0;
-        int unpaidCount = 0;
-        int totalAmount = 0;
-
-        for (BookingModel b : bookings) {
-            if ("PAID".equalsIgnoreCase(b.getPaymentStatus())) {
-                paidCount++;
-                totalAmount += b.getAmount();
-            } else {
-                unpaidCount++;
-            }
-        }
-
         stats.getChildren().addAll(
-                metricCard("TOTAL BOOKINGS", String.valueOf(bookings.size()), "#58a6ff"),
-                metricCard("CONFIRMED", String.valueOf(paidCount), "#28a745"),
-                metricCard("PENDING PAYMENT", String.valueOf(unpaidCount), "#f39c12"),
-                metricCard("PAID VALUE", "₹" + totalAmount, "#8957e5")
+                PremiumUI.statCard(String.valueOf(bookings.size()), "Total bookings", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(confirmed), "Confirmed passes", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(pending), "Pending payment", "#d29922"),
+                PremiumUI.statCard("₹" + paidValue, "Paid booking value", PremiumUI.GOLD)
         );
 
-        VBox bookingList = new VBox(14);
+        VBox listCard = PremiumUI.card();
+        HBox listHeader = PremiumUI.sectionHeader("Your bookings", "Explore more →", () -> new ExploreView().run());
+
+        VBox list = new VBox(12);
         if (bookings.isEmpty()) {
-            bookingList.getChildren().add(emptyState());
+            list.getChildren().add(emptyState());
         } else {
             for (BookingModel booking : bookings) {
-                bookingList.getChildren().add(bookingCard(booking));
+                list.getChildren().add(bookingCard(booking));
             }
         }
+        listCard.getChildren().addAll(listHeader, list);
 
-        content.getChildren().addAll(topBar, title, subtitle, stats, bookingList);
+        page.getChildren().add(headerRow());
+        page.getChildren().add(hero());
+        page.getChildren().add(stats);
 
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
+
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        left.getChildren().add(listCard);
+
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(nextGameCard(bookings), paymentHealthCard(confirmed, pending), supportCard(), quickActionsCard());
+
+        body.getChildren().addAll(left, right);
+        page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
         root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
+        root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.mystage.setTitle("SportSync - My Bookings");
     }
 
-    private VBox metricCard(String title, String value, String color) {
-        VBox card = new VBox(5);
-        card.setPrefWidth(220);
-        card.setPadding(new Insets(18));
-        card.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 12px; -fx-border-radius: 12px;");
+    private ArrayList<BookingModel> getPlayerBookings() {
+        ArrayList<BookingModel> all = BookingController.getAllBookings();
+        ArrayList<BookingModel> result = new ArrayList<>();
 
-        Label t = new Label(title);
-        t.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px; -fx-font-weight: bold;");
+        String currentEmail = AppSession.getEmail();
+        String currentName = AppSession.getDisplayName();
 
-        Label v = new Label(value);
-        v.setFont(Font.font("Segoe UI", FontWeight.BOLD, 24));
-        v.setStyle("-fx-text-fill: " + color + ";");
+        for (BookingModel booking : all) {
+            boolean emailMatches = booking.getPlayerEmail() != null
+                    && !booking.getPlayerEmail().isBlank()
+                    && booking.getPlayerEmail().equalsIgnoreCase(currentEmail);
 
-        card.getChildren().addAll(t, v);
-        return card;
+            boolean nameMatches = booking.getPlayerName() != null
+                    && booking.getPlayerName().equalsIgnoreCase(currentName);
+
+            if (emailMatches || nameMatches) {
+                result.add(booking);
+            }
+        }
+
+        return result;
+    }
+
+    private HBox headerRow() {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        Button back = PremiumUI.ghostButton(PlayerNavigation.backLabel());
+        back.setOnAction(e -> PlayerNavigation.goBack());
+
+        row.getChildren().addAll(back, PremiumUI.spacer(),
+                PremiumUI.badge("PLAYER SESSION • " + AppSession.getDisplayName().toUpperCase(), "#58a6ff"));
+        return row;
+    }
+
+    private VBox hero() {
+        VBox hero = PremiumUI.glassCard();
+        hero.setPadding(new Insets(26));
+
+        HBox badges = new HBox(9);
+        badges.getChildren().addAll(
+                PremiumUI.badge("MY BOOKINGS", "#58a6ff"),
+                PremiumUI.badge("DIGITAL PASSES", PremiumUI.GREEN),
+                PremiumUI.badge("LIVE FROM FIRESTORE", PremiumUI.BLUE)
+        );
+
+        hero.getChildren().addAll(
+                badges,
+                PremiumUI.title("Every slot you've ever locked", 32),
+                PremiumUI.subtitle(
+                        "Upcoming reservations, pending payments and confirmed venue passes — pay pending slots and carry your digital pass to check-in."
+                )
+        );
+        return hero;
     }
 
     private VBox bookingCard(BookingModel booking) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(18));
-        card.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 12px; -fx-border-radius: 12px;");
+        VBox card = PremiumUI.card();
+        card.setPadding(new Insets(14));
 
-        HBox top = new HBox(12);
+        HBox line = new HBox(14);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        Label icon = new Label(getSportIcon(booking.getSport()));
+        icon.setAlignment(Pos.CENTER);
+        icon.setPrefSize(48, 48);
+        icon.setFont(Font.font("Segoe UI", FontWeight.BOLD, 22));
+        icon.setStyle("-fx-background-color: #21262d; -fx-background-radius: 14px;");
 
         VBox info = new VBox(5);
-        Label venue = new Label(booking.getVenueName());
-        venue.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        venue.setStyle("-fx-text-fill: #c9d1d9;");
-
-        Label meta = new Label(booking.getSport() + " • " + booking.getBookingDate() + " • " + booking.getTimeSlot());
-        meta.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
-
-        Label id = new Label("Booking ID: " + booking.getBookingId() + " • Players: " + booking.getPlayerCount());
-        id.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px; -fx-font-weight: bold;");
-
+        Label venue = PremiumUI.title(booking.getVenueName(), 17);
+        Label meta = PremiumUI.small(booking.getSport() + " • " + booking.getBookingDate() + " • " + booking.getTimeSlot());
+        Label id = PremiumUI.small("ID: " + booking.getBookingId() + " • Players: " + booking.getPlayerCount());
         info.getChildren().addAll(venue, meta, id);
 
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
         VBox right = new VBox(8);
-        right.setMinWidth(190);
+        right.setAlignment(Pos.CENTER_RIGHT);
 
-        Label amount = new Label("₹" + booking.getAmount());
-        amount.setFont(Font.font("Segoe UI", FontWeight.BOLD, 20));
-        amount.setStyle("-fx-text-fill: #28a745;");
+        Label amount = PremiumUI.title("₹" + booking.getAmount(), 18);
+        amount.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
 
-        Label status = new Label(booking.getStatus() + " • " + booking.getPaymentStatus());
-        status.setStyle("-fx-text-fill: " + ("PAID".equalsIgnoreCase(booking.getPaymentStatus()) ? "#28a745" : "#f39c12") + "; -fx-font-size: 12px; -fx-font-weight: bold;");
+        String payment = booking.getPaymentStatus() == null ? "PENDING" : booking.getPaymentStatus().toUpperCase();
+        String paymentColor = "PAID".equals(payment) ? "#3fb950" : ("FAILED".equals(payment) ? "#f85149" : "#d29922");
+        String status = booking.getStatus() == null ? "PENDING" : booking.getStatus().toUpperCase();
 
-        Button actionBtn;
-        if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
-            actionBtn = ghostButton("View Pass");
-            actionBtn.setOnAction(e -> new PlayerBookingConfirmationView(booking).run());
+        right.getChildren().addAll(amount,
+                PremiumUI.badge(status + " • " + payment, paymentColor));
+
+        if ("PAID".equalsIgnoreCase(payment)) {
+            Button pass = PremiumUI.ghostButton("View Pass");
+            pass.setOnAction(e -> {
+                javafx.scene.control.Alert passAlert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+                passAlert.setTitle("SportSync Digital Pass");
+                passAlert.setHeaderText(booking.getVenueName());
+                passAlert.setContentText("Booking ID: " + booking.getBookingId()
+                        + "\nSport: " + booking.getSport()
+                        + "\nDate: " + booking.getBookingDate()
+                        + "\nSlot: " + booking.getTimeSlot()
+                        + "\nPlayers: " + booking.getPlayerCount()
+                        + "\nAmount: ₹" + booking.getAmount()
+                        + "\nStatus: " + booking.getStatus() + " • " + booking.getPaymentStatus()
+                        + "\n\nShow this pass at venue check-in.");
+                passAlert.showAndWait();
+            });
+            right.getChildren().add(pass);
         } else {
-            actionBtn = primaryButton("Pay Now");
-            actionBtn.setOnAction(e -> new PaymentView(booking).run());
+            Button pay = PremiumUI.primaryButton("Pay Now");
+            pay.setOnAction(e -> new PaymentView(booking).run());
+            right.getChildren().add(pay);
         }
 
-        right.getChildren().addAll(amount, status, actionBtn);
-
-        top.getChildren().addAll(info, spacer, right);
-        card.getChildren().add(top);
+        line.getChildren().addAll(icon, info, PremiumUI.spacer(), right);
+        card.getChildren().add(line);
         return card;
     }
 
     private VBox emptyState() {
-        VBox box = new VBox(10);
-        box.setPadding(new Insets(30));
-        box.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 12px; -fx-border-radius: 12px;");
+        VBox box = PremiumUI.glassCard();
+        box.setPadding(new Insets(24));
 
-        Label title = new Label("No bookings yet");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        box.getChildren().addAll(
+                PremiumUI.title("No bookings yet", 20),
+                PremiumUI.subtitle("Book a venue to generate your first SportSync digital pass.")
+        );
 
-        Label desc = new Label("Explore venues and reserve your first SportSync slot.");
-        desc.setStyle("-fx-text-fill: #8b949e;");
-
-        Button explore = primaryButton("Explore Venues");
+        Button explore = PremiumUI.primaryButton("Explore Venues");
         explore.setOnAction(e -> new ExploreView().run());
-
-        box.getChildren().addAll(title, desc, explore);
+        box.getChildren().add(explore);
         return box;
     }
 
-    private Button primaryButton(String text) {
-        Button button = new Button(text);
-        button.setStyle("-fx-background-color: #2d5a4a; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 8 18; -fx-background-radius: 8px; -fx-cursor: hand;");
+    private VBox nextGameCard(ArrayList<BookingModel> bookings) {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Next Game", 20);
+
+        if (bookings.isEmpty()) {
+            card.getChildren().addAll(title, PremiumUI.subtitle("Nothing scheduled — explore venues and lock your next slot."));
+            return card;
+        }
+
+        BookingModel next = bookings.get(0);
+        card.getChildren().addAll(
+                title,
+                PremiumUI.title(next.getVenueName(), 18),
+                PremiumUI.small(next.getSport() + " • " + next.getBookingDate() + " • " + next.getTimeSlot()),
+                PremiumUI.badge(next.getStatus() + " • " + next.getPaymentStatus(), PremiumUI.GREEN)
+        );
+        return card;
+    }
+
+    private VBox paymentHealthCard(int paid, int pending) {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Payment Health", 20);
+
+        int total = paid + pending;
+        int pct = total == 0 ? 0 : (paid * 100 / total);
+
+        HBox track = new HBox();
+        track.setPrefHeight(10);
+        track.setMaxWidth(Double.MAX_VALUE);
+        track.setStyle("-fx-background-color: #21262d; -fx-background-radius: 10px;");
+
+        Region fill = new Region();
+        fill.setPrefWidth(Math.max(6, 320 * pct / 100.0));
+        fill.setStyle("-fx-background-color: #3fb950; -fx-background-radius: 10px;");
+        track.getChildren().add(fill);
+
+        card.getChildren().addAll(
+                title,
+                PremiumUI.small(paid + " paid • " + pending + " pending"),
+                track,
+                PremiumUI.small(pct + "% of your bookings are fully paid")
+        );
+        return card;
+    }
+
+    private VBox supportCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Booking Issue?", 20);
+        Label desc = PremiumUI.subtitle("Payment stuck or pass not showing? Raise a ticket — the admin team answers fast.");
+
+        Button help = PremiumUI.blueButton("Help & Support");
+        help.setMaxWidth(Double.MAX_VALUE);
+        help.setOnAction(e -> new SupportView().run());
+
+        card.getChildren().addAll(title, desc, help);
+        return card;
+    }
+
+    private VBox quickActionsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Quick Actions", 20);
+
+        Button explore = actionButton("Explore Venues");
+        explore.setOnAction(e -> new ExploreView().run());
+        Button tournaments = actionButton("Tournaments");
+        tournaments.setOnAction(e -> new TournamentsView().run());
+        Button coaches = actionButton("Find Coaches");
+        coaches.setOnAction(e -> new CoachesView().run());
+
+        card.getChildren().addAll(title, explore, tournaments, coaches);
+        return card;
+    }
+
+    private Button actionButton(String text) {
+        Button button = PremiumUI.ghostButton(text + " →");
+        button.setMaxWidth(Double.MAX_VALUE);
         return button;
     }
 
-    private Button ghostButton(String text) {
-        Button button = new Button(text);
-        button.setStyle("-fx-background-color: #21262d; -fx-text-fill: #58a6ff; -fx-border-color: #30363d; -fx-font-weight: bold; -fx-padding: 8 16; -fx-background-radius: 8px; -fx-cursor: hand;");
-        return button;
+    private String getSportIcon(String sport) {
+        String lower = sport == null ? "" : sport.toLowerCase();
+        if (lower.contains("football")) {
+            return "⚽";
+        }
+        if (lower.contains("cricket")) {
+            return "🏏";
+        }
+        if (lower.contains("badminton")) {
+            return "🏸";
+        }
+        if (lower.contains("coach")) {
+            return "👨‍🏫";
+        }
+        return "🏟️";
     }
 }
