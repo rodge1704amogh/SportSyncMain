@@ -7,6 +7,9 @@ import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.DemoState;
 import com.sport.controller.NotificationController.NotificationController;
+import com.sport.dao.PaymentDao.Razorpay;
+import javafx.application.Platform;
+
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -35,6 +38,7 @@ public class PaymentView implements Runnable {
     private final int playerCount;
     private final int amount;
     private final String source;
+    private boolean gateOpen = false;
 
     private String selectedMethod = "UPI";
 
@@ -182,6 +186,12 @@ public class PaymentView implements Runnable {
                 return;
             }
 
+            if (!gateOpen) {
+                razorpayGate(pay, message);
+                return;
+            }
+            gateOpen = false;
+
             DemoState.paymentDone = true;
 
             BookingModel booking;
@@ -282,6 +292,80 @@ public class PaymentView implements Runnable {
 
         line.getChildren().addAll(dot, t);
         return line;
+    }
+
+    private void razorpayGate(Button pay, Label message) {
+        if (!Razorpay.isConfigured()) {
+            gateOpen = true;
+            pay.fire();
+            return;
+        }
+
+        if (Razorpay.hasLink()) {
+            razorpayVerify(pay, message);
+            return;
+        }
+
+        pay.setDisable(true);
+        message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+        message.setText("Opening Razorpay secure checkout in your browser...");
+        new Thread(() -> {
+            String url = null;
+            try {
+                url = Razorpay.createPaymentLink(amount, "SportSync booking - " + venueName);
+            } catch (Exception e) {
+                System.out.println("Razorpay link creation failed: " + e.getMessage());
+            }
+            final String link = url;
+            Platform.runLater(() -> {
+                pay.setDisable(false);
+                if (link == null) {
+                    message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+                    message.setText("Gateway unreachable - using demo checkout");
+                    gateOpen = true;
+                    pay.fire();
+                    return;
+                }
+                try {
+                    java.awt.Desktop.getDesktop().browse(new java.net.URI(link));
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                    message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+                    message.setText("Browser failed - open this link to pay: " + link);
+                }
+                pay.setText("Verify Payment - Confirm Booking");
+                message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+                message.setText("Complete the payment in your browser, then come back and tap Verify");
+            });
+        }).start();
+    }
+
+    private void razorpayVerify(Button pay, Label message) {
+        pay.setDisable(true);
+        message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+        message.setText("Verifying payment status...");
+        new Thread(() -> {
+            boolean paid = false;
+            for (int i = 0; i < 10 && !paid; i++) {
+                try {
+                    Thread.sleep(3000);
+                } catch (InterruptedException ignored) {
+                }
+                paid = Razorpay.isPaid();
+            }
+            final boolean ok = paid;
+            Platform.runLater(() -> {
+                pay.setDisable(false);
+                if (!ok) {
+                    message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+                    message.setText("Payment not detected yet - finish in browser, then tap Verify again");
+                    return;
+                }
+                message.setText("");
+                gateOpen = true;
+                pay.fire();
+            });
+        }).start();
     }
 
     private void styleChip(ToggleButton chip, boolean selected) {

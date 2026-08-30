@@ -1,5 +1,6 @@
 package com.sport.view.AdminView;
 
+import com.sport.view.Shared.DarkTable;
 import com.sport.controller.AdminController.AdminController;
 import com.sport.controller.BusinessController.BusinessController;
 import com.sport.controller.CoachController.CoachController;
@@ -45,7 +46,7 @@ public class UsersAndRolesView extends BorderPane {
         public String getDetails() { return details; }
     }
 
-    private final TableView<UserRow> table = new TableView<>();
+    private final TableView<UserRow> table = DarkTable.styled(new TableView<>());
     private Label playerBadge;
     private Label coachBadge;
     private Label partnerBadge;

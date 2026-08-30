@@ -276,19 +276,8 @@ public class ExploreView implements Runnable {
     }
 
     private String getVenueImagePath(int venueId) {
-        if (venueId == 1) {
-            return "/assets/images/download-1.jpg";
-        }
-
-        if (venueId == 2) {
-            return "/assets/images/images-3.jpg";
-        }
-
-        if (venueId == 3) {
-            return "/assets/images/images-4.jpg";
-        }
-
-        return "/assets/images/download-1.jpg";
+        String path = com.sport.view.Shared.VenueImages.pathFor(venueId);
+        return path == null ? "/assets/images/download-1.jpg" : path;
     }
 
     private String getVenueShortBadge(int venueId) {

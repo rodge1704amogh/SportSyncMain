@@ -1,5 +1,6 @@
 package com.sport.view.AdminView;
 
+import com.sport.view.Shared.DarkTable;
 import com.sport.controller.AiController.AiSummarizer;
 import com.sport.controller.VerificationController.VerificationController;
 import com.sport.model.VerificationModel.VerificationModel;
@@ -24,7 +25,7 @@ import java.util.ArrayList;
 
 public class VerificationDeskView extends BorderPane implements Runnable {
 
-    private final TableView<VerificationModel> table = new TableView<>();
+    private final TableView<VerificationModel> table = DarkTable.styled(new TableView<>());
     private Label pendingBadge;
     private Label approvedBadge;
     private Label rejectedBadge;

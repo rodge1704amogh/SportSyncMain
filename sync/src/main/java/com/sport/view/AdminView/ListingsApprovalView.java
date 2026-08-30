@@ -1,5 +1,6 @@
 package com.sport.view.AdminView;
 
+import com.sport.view.Shared.DarkTable;
 import com.sport.view.Shared.PremiumUI;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -44,7 +45,7 @@ public class ListingsApprovalView extends BorderPane {
         public void setStatus(String status) { this.status = status; }
     }
 
-    private final TableView<VenueRow> table = new TableView<>();
+    private final TableView<VenueRow> table = DarkTable.styled(new TableView<>());
     private final ArrayList<VenueRow> venues = new ArrayList<>();
     private Label liveBadge;
     private Label pendingBadge;

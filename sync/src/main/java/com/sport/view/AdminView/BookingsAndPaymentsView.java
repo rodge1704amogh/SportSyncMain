@@ -1,5 +1,6 @@
 package com.sport.view.AdminView;
 
+import com.sport.view.Shared.DarkTable;
 import com.sport.controller.PlayerController.BookingController;
 import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.Shared.PremiumUI;
@@ -20,7 +21,7 @@ import java.util.ArrayList;
 
 public class BookingsAndPaymentsView extends BorderPane {
 
-    private final TableView<BookingModel> table = new TableView<>();
+    private final TableView<BookingModel> table = DarkTable.styled(new TableView<>());
     private Label bookingsBadge;
     private Label revenueBadge;
     private Label paidBadge;
