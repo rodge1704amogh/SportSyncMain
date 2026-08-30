@@ -8,7 +8,7 @@ import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
-public class CoachOnboardingView implements Runnable {
+public class CoachOnBoardingView implements Runnable {
 
     @Override
     public void run() {
