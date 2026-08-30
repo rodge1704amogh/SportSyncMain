@@ -58,7 +58,7 @@ public class Homepage extends Application {
     public void start(Stage stage) {
         mystage = stage;
         mystage.setTitle("SportSync — Find Your Game. Book Your Place. Play Your Best.");
-        new HomeView().run();
+        new IntroView().run();
         mystage.show();
     }
 

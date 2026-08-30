@@ -1,6 +1,7 @@
 package com.sport.view.AdminView;
 
 import com.sport.controller.AdminController.AdminController;
+import com.sport.model.AdminModel.AdminModel;
 import com.sport.view.BusinessView.PartnerLoginView;
 import com.sport.view.CoachView.CoachLoginView;
 import com.sport.view.Homepage.Footer;
@@ -82,18 +83,44 @@ public class AdminLoginView implements Runnable {
                 return;
             }
 
-            if (AdminController.login(username, pass)) {
-                AppSession.login("ADMIN", username, username);
-                new AdminDashboardView().run();
+            AdminModel admin = AdminController.authenticate(username, pass);
+
+            if (admin != null) {
+                String display = admin.getName() != null && !admin.getName().trim().isEmpty() ? admin.getName() : admin.getUsername();
+                String email = admin.getEmail() != null && !admin.getEmail().trim().isEmpty() ? admin.getEmail() : admin.getUsername();
+                AppSession.login("ADMIN", display, email);
+
+                AdminMainLayout console = new AdminMainLayout();
+
+                Button exit = new Button("Logout / Back to SportSync");
+                exit.setStyle("-fx-background-color: #1e293b; -fx-text-fill: #e2e8f0; -fx-background-radius: 8; -fx-padding: 8 16 8 16;");
+                exit.setOnAction(ev -> {
+                    AppSession.logout();
+                    new HomeView().run();
+                });
+
+                VBox strip = new VBox(exit);
+                strip.setPadding(new Insets(10, 12, 10, 12));
+                strip.setStyle("-fx-background-color: #0f172a;");
+
+                VBox wrap = new VBox(strip, console);
+                VBox.setVgrow(console, Priority.ALWAYS);
+                Scene adminScene = new Scene(wrap, 1280, 800);
+                try {
+                    adminScene.getStylesheets().add(getClass().getResource("/css/dark-tables.css").toExternalForm());
+                } catch (Exception ignored) {
+                }
+                Homepage.mystage.setScene(adminScene);
+                Homepage.mystage.setTitle("SportSync - Admin Console");
             } else {
-                showError(msg, "Invalid credentials. Try admin1 / password123");
+                showError(msg, "Invalid credentials. Try admin@sportsync.com / password123");
             }
         });
 
         HBox quick = new HBox(10);
         Button demoBtn = secondaryButton("Use Demo Admin");
         demoBtn.setOnAction(e -> {
-            txtUser.setText("admin1");
+            txtUser.setText("admin@sportsync.com");
             txtPass.setText("password123");
             msg.setText("");
         });

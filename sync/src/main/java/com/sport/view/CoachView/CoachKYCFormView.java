@@ -134,6 +134,17 @@ public class CoachKYCFormView implements Runnable {
             }
 
             DemoState.coachSubmit(name.getText().trim());
+            com.sport.controller.VerificationController.VerificationController.submit(
+                    "COACH",
+                    name.getText().trim(),
+                    com.sport.view.Shared.AppSession.isLoggedIn() && !com.sport.view.Shared.AppSession.getEmail().trim().isEmpty()
+                            ? com.sport.view.Shared.AppSession.getEmail().trim().toLowerCase()
+                            : "coach." + digitsOnly + "@kyc.sportsync",
+                    "Phone: " + phone.getText().trim()
+                            + " | City: " + city.getText().trim()
+                            + " | Experience: " + experience.getText().trim() + " yrs"
+                            + " | ID proof: " + idProof.getText().trim()
+                            + " | Certificate: " + certificate.getText().trim());
 
             msg.setText("✓ Coach KYC submitted successfully. Status: PENDING ADMIN VERIFICATION");
             msg.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 13px; -fx-font-weight: bold;");

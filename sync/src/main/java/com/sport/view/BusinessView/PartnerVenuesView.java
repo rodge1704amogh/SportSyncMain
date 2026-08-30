@@ -1,80 +1,232 @@
 package com.sport.view.BusinessView;
 
-
-import com.sport.view.Homepage.Footer;
-import com.sport.view.Homepage.Homepage;
-import com.sport.view.Homepage.Navbar;
+import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
-import javafx.scene.Scene;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
-public class PartnerVenuesView implements Runnable {
+public class PartnerVenuesView extends VBox implements Runnable {
+
+    public PartnerVenuesView() {
+        setSpacing(24);
+        setPadding(new Insets(28, 40, 40, 40));
+        setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+
+        getChildren().add(headerRow());
+        getChildren().add(hero());
+        getChildren().add(statsRow());
+
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
+
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        left.getChildren().addAll(venuesCard());
+
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(addVenueCard(), venueHealthCard(), quickActionsCard());
+
+        body.getChildren().addAll(left, right);
+        getChildren().add(body);
+    }
 
     @Override
     public void run() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(25, 40, 25, 40));
-        content.setStyle("-fx-background-color: #0d1117;");
-
-        HBox topBar = new HBox();
-        Button backBtn = new Button("← Back to Partner Dashboard");
-        backBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #58a6ff; -fx-font-weight: bold; -fx-font-size: 14px; -fx-cursor: hand;");
-        backBtn.setOnAction(e -> new PartnerDashboardView().run());
-        topBar.getChildren().add(backBtn);
-
-        Label title = new Label("Manage Listed Venues");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 24));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
-
-        VBox list = new VBox(14);
-        list.getChildren().addAll(
-                createVenueRow("Turf Arena Baner", "5-a-side Football Turf", "Baner, Pune", "Active", "₹900/hr"),
-                createVenueRow("Smash Point Hub", "3 Indoor Badminton Courts", "Kothrud, Pune", "Active", "₹400/hr")
-        );
-
-        content.getChildren().addAll(topBar, title, list);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
-
-        BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
-        root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        new PartnerMainLayout("VENUES").run();
     }
 
-    private VBox createVenueRow(String name, String type, String loc, String status, String rate) {
-        VBox box = new VBox(8);
-        box.setPadding(new Insets(16));
-        box.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 10px;");
+    private HBox headerRow() {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
 
-        HBox top = new HBox();
-        Label lblName = new Label(name);
-        lblName.setFont(Font.font("Segoe UI", FontWeight.BOLD, 16));
-        lblName.setStyle("-fx-text-fill: #c9d1d9;");
+        Button back = PremiumUI.ghostButton("← Partner Dashboard");
+        back.setOnAction(e -> new PartnerDashboardView().run());
 
-        Region sp = new Region();
-        HBox.setHgrow(sp, Priority.ALWAYS);
+        Label session = PremiumUI.badge("PARTNER SESSION • " + AppSession.getDisplayName().toUpperCase(), "#d29922");
 
-        Label lblRate = new Label(rate);
-        lblRate.setFont(Font.font("Segoe UI", FontWeight.BOLD, 15));
-        lblRate.setStyle("-fx-text-fill: #28a745;");
+        row.getChildren().addAll(back, PremiumUI.spacer(), session);
+        return row;
+    }
 
-        top.getChildren().addAll(lblName, sp, lblRate);
+    private VBox hero() {
+        VBox hero = PremiumUI.glassCard();
+        hero.setPadding(new Insets(26));
 
-        Label lblSub = new Label(type + " • " + loc + " • Status: " + status);
-        lblSub.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
+        HBox badges = new HBox(9);
+        badges.getChildren().addAll(
+                PremiumUI.badge("VENUE MANAGER", "#d29922"),
+                PremiumUI.badge("3 VENUES • 9 SURFACES", PremiumUI.BLUE),
+                PremiumUI.badge("ALL LISTINGS LIVE", PremiumUI.GREEN)
+        );
 
-        box.getChildren().addAll(top, lblSub);
-        return box;
+        Label title = PremiumUI.title("Your venues, studio-grade control", 32);
+        Label subtitle = PremiumUI.subtitle(
+                "Hours, surfaces, pricing status and player demand for every property — the same listings players discover on SportSync."
+        );
+
+        HBox actions = new HBox(12);
+        Button bookings = PremiumUI.primaryButton("Incoming Bookings");
+        bookings.setOnAction(e -> new PartnerBookingsView().run());
+        Button slots = PremiumUI.blueButton("Manage Slots");
+        slots.setOnAction(e -> new PartnerSlotsView().run());
+        actions.getChildren().addAll(bookings, slots);
+
+        hero.getChildren().addAll(badges, title, subtitle, actions);
+        return hero;
+    }
+
+    private HBox statsRow() {
+        HBox row = new HBox(16);
+        row.getChildren().addAll(
+                PremiumUI.statCard("3", "Live venues", PremiumUI.BLUE),
+                PremiumUI.statCard("9", "Playing surfaces", PremiumUI.GREEN),
+                PremiumUI.statCard("82%", "Avg utilization", PremiumUI.PURPLE),
+                PremiumUI.statCard("4.7★", "Player rating", PremiumUI.GOLD)
+        );
+        return row;
+    }
+
+    private VBox venuesCard() {
+        VBox card = PremiumUI.card();
+
+        HBox header = PremiumUI.sectionHeader("Your Listings", "Bookings →", () -> new PartnerBookingsView().run());
+
+        VBox list = new VBox(12);
+        list.getChildren().addAll(
+                venueRow("⚽", "Turf Arena Baner", "Football 7s • Box Cricket", "₹900 – ₹1,100 / hr", "07:00 AM – 11:00 PM", "82% UTILIZED", "LIVE"),
+                venueRow("🏸", "Smash Point Kothrud", "Badminton • 4 courts", "₹400 – ₹500 / hr", "06:00 AM – 10:00 PM", "76% UTILIZED", "LIVE"),
+                venueRow("🏏", "Greenfield Cricket Hub", "Cricket nets • Box cricket", "₹1,200 – ₹1,400 / hr", "06:00 AM – 09:00 PM", "88% UTILIZED", "LIVE")
+        );
+
+        card.getChildren().addAll(header, list);
+        return card;
+    }
+
+    private VBox venueRow(String icon, String name, String sports, String price, String hours, String util, String status) {
+        VBox row = PremiumUI.card();
+        row.setPadding(new Insets(14));
+
+        HBox line = new HBox(14);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        Label iconLabel = new Label(icon);
+        iconLabel.setAlignment(Pos.CENTER);
+        iconLabel.setPrefSize(48, 48);
+        iconLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 22));
+        iconLabel.setStyle(
+                "-fx-background-color: #21262d;" +
+                "-fx-text-fill: white;" +
+                "-fx-background-radius: 14px;"
+        );
+
+        VBox info = new VBox(5);
+        Label title = PremiumUI.title(name, 17);
+        Label meta = PremiumUI.small(sports + " • " + hours);
+        Label priceLabel = PremiumUI.small("Rate card: " + price);
+        info.getChildren().addAll(title, meta, priceLabel);
+
+        VBox right = new VBox(8);
+        right.setAlignment(Pos.CENTER_RIGHT);
+
+        right.getChildren().addAll(
+                PremiumUI.badge(status, "#3fb950"),
+                PremiumUI.badge(util, "#8b949e")
+        );
+
+        HBox actions = new HBox(8);
+        Button manageSlots = PremiumUI.ghostButton("Slots");
+        manageSlots.setOnAction(e -> new PartnerSlotsView().run());
+        Button managePricing = PremiumUI.ghostButton("Pricing");
+        managePricing.setOnAction(e -> new PartnerPricingView().run());
+        actions.getChildren().addAll(manageSlots, managePricing);
+
+        right.getChildren().add(actions);
+
+        line.getChildren().addAll(iconLabel, info, PremiumUI.spacer(), right);
+        row.getChildren().add(line);
+        return row;
+    }
+
+    private VBox addVenueCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Add A New Venue", 20);
+        Label desc = PremiumUI.subtitle(
+                "Turf, court or nets — submit the listing once and SportSync admin verifies it before it goes live to players."
+        );
+
+        Button open = PremiumUI.primaryButton("Start Venue Onboarding");
+        open.setMaxWidth(Double.MAX_VALUE);
+        open.setOnAction(e -> new PartnerOnboardingView().run());
+
+        card.getChildren().addAll(title, desc, open);
+        return card;
+    }
+
+    private VBox venueHealthCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Venue Health", 20);
+
+        card.getChildren().addAll(
+                title,
+                healthRow("Documents verified", "GST + agreement on file", "#3fb950"),
+                healthRow("Listing photos", "12 photos across 3 venues", "#3fb950"),
+                healthRow("Response rate", "96% • under 2 hours", "#3fb950"),
+                healthRow("Rating trend", "4.7★ • up 0.2 this month", "#d29922")
+        );
+
+        return card;
+    }
+
+    private HBox healthRow(String key, String value, String color) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(10));
+        row.setStyle(
+                "-fx-background-color: #161b22;" +
+                "-fx-border-color: #30363d;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;"
+        );
+
+        Label dot = new Label("●");
+        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
+
+        VBox info = new VBox(3);
+        info.getChildren().addAll(PremiumUI.title(key, 14), PremiumUI.small(value));
+
+        row.getChildren().addAll(dot, info);
+        return row;
+    }
+
+    private VBox quickActionsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Quick Actions", 20);
+
+        Button dashboard = actionButton("Partner Dashboard");
+        dashboard.setOnAction(e -> new PartnerDashboardView().run());
+        Button bookings = actionButton("Incoming Bookings");
+        bookings.setOnAction(e -> new PartnerBookingsView().run());
+        Button slots = actionButton("Slots & Availability");
+        slots.setOnAction(e -> new PartnerSlotsView().run());
+        Button revenue = actionButton("Revenue & Payouts");
+        revenue.setOnAction(e -> new PartnerRevenueView().run());
+
+        card.getChildren().addAll(title, dashboard, bookings, slots, revenue);
+        return card;
+    }
+
+    private Button actionButton(String text) {
+        Button button = PremiumUI.ghostButton(text + " →");
+        button.setMaxWidth(Double.MAX_VALUE);
+        return button;
     }
 }

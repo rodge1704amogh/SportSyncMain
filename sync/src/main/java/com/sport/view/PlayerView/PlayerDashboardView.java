@@ -233,7 +233,7 @@ public class PlayerDashboardView implements Runnable {
         HBox venues = new HBox(16);
         venues.getChildren().addAll(
                 recommendedVenueCard(1, "Turf Arena Baner", "Football • Box Cricket", "₹900/hr", "2.4 km", "/assets/images/download-1.jpg"),
-                recommendedVenueCard(2, "Smash Point Kothrud", "Badminton", "₹400/hr", "4.1 km", "/assets/images/images-3.jpg"),
+                recommendedVenueCard(2, "Smash Point Kothrud", "Badminton", "₹400/hr", "4.1 km", "/assets/images/images-7.jpg"),
                 recommendedVenueCard(3, "Greenfield Cricket Hub", "Cricket Nets", "₹1,200/hr", "8.6 km", "/assets/images/images-4.jpg")
         );
 
@@ -306,6 +306,7 @@ public class PlayerDashboardView implements Runnable {
         Button bookings = actionButton("My Bookings", () -> new BookingsView().run());
         Button coaches = actionButton("Find Coaches", () -> new CoachesView().run());
         Button tournaments = actionButton("Tournaments", () -> new TournamentsView().run());
+        Button organize = actionButton("🏆 Organize Tournament", () -> new com.sport.view.Shared.TournamentOrganizerView("PLAYER").run());
         Button notifications = actionButton("Notifications", () -> new NotificationCenterView().run());
         Button help = actionButton("Get Help", () -> new SupportView().run());
 

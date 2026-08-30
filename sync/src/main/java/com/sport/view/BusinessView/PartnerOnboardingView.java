@@ -146,6 +146,14 @@ public class PartnerOnboardingView implements Runnable {
             DemoState.partnerSubmit(owner.getText().trim());
             DemoState.venueName = venue.getText().trim();
             DemoState.venueAdded = true;
+            com.sport.controller.VerificationController.VerificationController.submit(
+                    "PARTNER",
+                    owner.getText().trim(),
+                    com.sport.view.Shared.AppSession.isLoggedIn() && !com.sport.view.Shared.AppSession.getEmail().trim().isEmpty()
+                            ? com.sport.view.Shared.AppSession.getEmail().trim().toLowerCase()
+                            : "partner." + venue.getText().trim().toLowerCase().replaceAll("[^a-z0-9]", "") + "@kyc.sportsync",
+                    "Owner: " + owner.getText().trim()
+                            + " | Venue: " + venue.getText().trim());
 
             msg.setText("✓ Venue submitted successfully. Status: PENDING ADMIN VERIFICATION");
             msg.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 13px; -fx-font-weight: bold;");

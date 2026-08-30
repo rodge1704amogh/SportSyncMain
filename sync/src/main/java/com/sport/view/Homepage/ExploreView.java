@@ -1,5 +1,7 @@
 package com.sport.view.Homepage;
 
+import com.sport.controller.VenueController.VenueController;
+import com.sport.model.VenueModel.VenueModel;
 import com.sport.view.Shared.PlayerNavigation;
 
 import com.sport.view.Shared.AuthGuard;
@@ -17,10 +19,12 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
 import java.util.ArrayList;
+import com.sport.view.Shared.AiVenueSearchView;
 import java.util.List;
 
 public class ExploreView implements Runnable {
     private String initialQuery = "";
+    private final AiVenueSearchView aiSearchBar = new AiVenueSearchView();
 
     public ExploreView() {
     }
@@ -99,7 +103,7 @@ public class ExploreView implements Runnable {
 
         refresh.run();
 
-        content.getChildren().addAll(back, title, subtitle, filterCard, summary, PremiumUI.sectionHeader("Recommended venues", null, null), resultList);
+        content.getChildren().addAll(back, title, subtitle, aiSearchBar, filterCard, summary, PremiumUI.sectionHeader("Recommended venues", null, null), resultList);
 
         BorderPane root = new BorderPane();
         root.setTop(Navbar.getNavbar());
@@ -272,19 +276,8 @@ public class ExploreView implements Runnable {
     }
 
     private String getVenueImagePath(int venueId) {
-        if (venueId == 1) {
-            return "/assets/images/download-1.jpg";
-        }
-
-        if (venueId == 2) {
-            return "/assets/images/images-3.jpg";
-        }
-
-        if (venueId == 3) {
-            return "/assets/images/images-4.jpg";
-        }
-
-        return "/assets/images/download-1.jpg";
+        String path = com.sport.view.Shared.VenueImages.pathFor(venueId);
+        return path == null ? "/assets/images/download-1.jpg" : path;
     }
 
     private String getVenueShortBadge(int venueId) {
@@ -306,12 +299,18 @@ public class ExploreView implements Runnable {
     private List<VenueItem> getVenues() {
         ArrayList<VenueItem> list = new ArrayList<>();
 
-        list.add(new VenueItem(1, "Turf Arena Baner", "Football • Box Cricket", "Baner", 900, 4.8, 2.4, 8, "⚽"));
-        list.add(new VenueItem(2, "Smash Point Kothrud", "Badminton", "Kothrud", 400, 4.7, 4.1, 14, "🏸"));
-        list.add(new VenueItem(3, "Greenfield Cricket Hub", "Cricket", "Hinjawadi", 1200, 4.6, 8.6, 6, "🏏"));
-        list.add(new VenueItem(4, "Rooftop Rally Courts", "Tennis • Pickleball", "Viman Nagar", 700, 4.9, 11.2, 5, "🎾"));
-        list.add(new VenueItem(5, "AquaFit Sports Club", "Swimming", "Kalyani Nagar", 550, 4.7, 9.5, 9, "🏊"));
-        list.add(new VenueItem(6, "LevelUp Gaming Lounge", "Gaming", "Baner", 250, 4.5, 2.1, 12, "🎮"));
+        for (VenueModel venue : VenueController.getAllVenues()) {
+            list.add(new VenueItem(
+                    venue.getId(),
+                    venue.getName(),
+                    venue.getSport(),
+                    venue.getArea(),
+                    venue.getPrice(),
+                    venue.getRating(),
+                    venue.getDistanceKm(),
+                    venue.getSlots(),
+                    venue.getIcon()));
+        }
 
         return list;
     }

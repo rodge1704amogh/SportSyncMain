@@ -6,17 +6,21 @@ import com.sport.view.Homepage.ExploreView;
 import com.sport.view.Homepage.Footer;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
+import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.*;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 
 public class PlayerBookingConfirmationView implements Runnable {
+
     private final BookingModel booking;
 
     public PlayerBookingConfirmationView(BookingModel booking) {
@@ -25,96 +29,180 @@ public class PlayerBookingConfirmationView implements Runnable {
 
     @Override
     public void run() {
-        VBox content = new VBox(24);
-        content.setPadding(new Insets(35, 50, 40, 50));
-        content.setAlignment(Pos.TOP_CENTER);
-        content.setStyle("-fx-background-color: #0d1117;");
+        VBox page = new VBox(24);
+        page.setPadding(new Insets(28, 40, 40, 40));
+        page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
-        VBox card = new VBox(18);
-        card.setMaxWidth(760);
-        card.setPadding(new Insets(30));
-        card.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d; -fx-background-radius: 16px; -fx-border-radius: 16px;");
+        HBox topRow = new HBox(12);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+        topRow.getChildren().addAll(
+                PremiumUI.badge("PAYMENT SUCCESSFUL", PremiumUI.GREEN),
+                PremiumUI.spacer(),
+                PremiumUI.badge("PLAYER SESSION • " + AppSession.getDisplayName().toUpperCase(), "#58a6ff")
+        );
+        page.getChildren().add(topRow);
 
-        Label successIcon = new Label("✓");
-        successIcon.setAlignment(Pos.CENTER);
-        successIcon.setStyle("-fx-background-color: #238636; -fx-text-fill: white; -fx-font-size: 28px; -fx-font-weight: bold; -fx-padding: 8 17; -fx-background-radius: 40px;");
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
 
-        Label title = new Label("Booking Confirmed");
-        title.setFont(Font.font("Segoe UI", FontWeight.BOLD, 30));
-        title.setStyle("-fx-text-fill: #c9d1d9;");
+        VBox left = new VBox(20);
+        left.setPrefWidth(770);
+        left.getChildren().addAll(passCard(), nextStepsCard());
 
-        Label subtitle = new Label("Your slot is locked. Show this booking ID at the venue counter.");
-        subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 14px;");
+        VBox right = new VBox(20);
+        right.setPrefWidth(390);
+        right.getChildren().addAll(statusCard(), actionsCard());
 
-        GridPane details = new GridPane();
-        details.setHgap(22);
-        details.setVgap(12);
-        details.setPadding(new Insets(18));
-        details.setStyle("-fx-background-color: #0d1117; -fx-border-color: #30363d; -fx-background-radius: 12px; -fx-border-radius: 12px;");
-
-        addRow(details, 0, "Booking ID", booking.getBookingId());
-        addRow(details, 1, "Venue", booking.getVenueName());
-        addRow(details, 2, "Sport", booking.getSport());
-        addRow(details, 3, "Date", booking.getBookingDate());
-        addRow(details, 4, "Time Slot", booking.getTimeSlot());
-        addRow(details, 5, "Duration", booking.getDurationHours() + " hour(s)");
-        addRow(details, 6, "Players", String.valueOf(booking.getPlayerCount()));
-        addRow(details, 7, "Amount Paid", "₹" + booking.getAmount());
-        addRow(details, 8, "Status", booking.getStatus() + " • " + booking.getPaymentStatus());
-
-        HBox actions = new HBox(14);
-        actions.setAlignment(Pos.CENTER_LEFT);
-
-        Button myBookings = primaryButton("View My Bookings");
-        myBookings.setOnAction(e -> new BookingsView().run());
-
-        Button bookAnother = ghostButton("Book Another Venue");
-        bookAnother.setOnAction(e -> new ExploreView().run());
-
-        Button dashboard = ghostButton("Player Dashboard");
-        dashboard.setOnAction(e -> new PlayerDashboardView().run());
-
-        actions.getChildren().addAll(myBookings, bookAnother, dashboard);
-
-        card.getChildren().addAll(successIcon, title, subtitle, details, actions);
-        content.getChildren().add(card);
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: #0d1117; -fx-background-color: #0d1117;");
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        body.getChildren().addAll(left, right);
+        page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
         root.setTop(Navbar.getNavbar());
-        root.setCenter(scrollPane);
+        root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.mystage.setTitle("SportSync - Booking Confirmed");
     }
 
-    private void addRow(GridPane grid, int row, String key, String value) {
-        Label keyLabel = new Label(key);
-        keyLabel.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
+    private VBox passCard() {
+        VBox card = PremiumUI.glassCard();
+        card.setPadding(new Insets(28));
 
-        Label valueLabel = new Label(value);
-        valueLabel.setStyle("-fx-text-fill: #c9d1d9; -fx-font-weight: bold; -fx-font-size: 14px;");
-        valueLabel.setWrapText(true);
+        HBox head = new HBox(16);
+        head.setAlignment(Pos.CENTER_LEFT);
 
-        grid.add(keyLabel, 0, row);
-        grid.add(valueLabel, 1, row);
+        Label check = new Label("✓");
+        check.setAlignment(Pos.CENTER);
+        check.setPrefSize(56, 56);
+        check.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
+        check.setStyle("-fx-background-color: #238636; -fx-text-fill: white; -fx-background-radius: 30px;");
+
+        VBox headText = new VBox(4);
+        headText.getChildren().addAll(
+                PremiumUI.title("Booking confirmed!", 30),
+                PremiumUI.small("Your slot is locked. Show this pass at the venue counter.")
+        );
+
+        head.getChildren().addAll(check, headText);
+
+        Label idLabel = PremiumUI.title(booking.getBookingId(), 26);
+        idLabel.setStyle("-fx-text-fill: #58a6ff; -fx-letter-spacing: 2px;");
+        Label idCaption = PremiumUI.small("BOOKING ID • SPORTSYNC DIGITAL PASS");
+
+        card.getChildren().addAll(head, idLabel, idCaption);
+        card.getChildren().addAll(
+                detailRow("Venue", safe(booking.getVenueName())),
+                detailRow("Sport", safe(booking.getSport())),
+                detailRow("Date", safe(booking.getBookingDate())),
+                detailRow("Time slot", safe(booking.getTimeSlot())),
+                detailRow("Duration", booking.getDurationHours() + " hour(s)"),
+                detailRow("Players", String.valueOf(booking.getPlayerCount()))
+        );
+
+        return card;
     }
 
-    private Button primaryButton(String text) {
-        Button button = new Button(text);
-        button.setStyle("-fx-background-color: #2d5a4a; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 10 22; -fx-background-radius: 8px; -fx-cursor: hand;");
-        return button;
+    private HBox detailRow(String key, String value) {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(8, 10, 8, 10));
+        row.setStyle(
+                "-fx-background-color: #161b22;" +
+                "-fx-border-color: #30363d;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;"
+        );
+
+        Label k = PremiumUI.small(key);
+        Label v = PremiumUI.title(value, 14);
+        v.setWrapText(true);
+
+        row.getChildren().addAll(k, PremiumUI.spacer(), v);
+        return row;
     }
 
-    private Button ghostButton(String text) {
-        Button button = new Button(text);
-        button.setStyle("-fx-background-color: #21262d; -fx-text-fill: #58a6ff; -fx-border-color: #30363d; -fx-font-weight: bold; -fx-padding: 10 18; -fx-background-radius: 8px; -fx-cursor: hand;");
-        return button;
+    private VBox statusCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Payment", 20);
+
+        Label amount = PremiumUI.title("₹" + booking.getAmount(), 34);
+        amount.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+
+        String payment = booking.getPaymentStatus() == null ? "PENDING" : booking.getPaymentStatus().toUpperCase();
+        String paymentColor = "PAID".equals(payment) ? "#3fb950" : "#d29922";
+        String status = booking.getStatus() == null ? "PENDING" : booking.getStatus().toUpperCase();
+
+        card.getChildren().addAll(
+                title,
+                amount,
+                PremiumUI.badge(status, "#3fb950"),
+                PremiumUI.badge(payment + " • DEMO GATEWAY", paymentColor)
+        );
+
+        return card;
+    }
+
+    private VBox nextStepsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("What happens next", 20);
+
+        card.getChildren().addAll(
+                title,
+                stepRow("1", "Carry this booking ID to the venue counter"),
+                stepRow("2", "Arrive 10 minutes early for check-in"),
+                stepRow("3", "Free cancellation up to 12 hours before the slot")
+        );
+
+        return card;
+    }
+
+    private HBox stepRow(String step, String text) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(8, 10, 8, 10));
+
+        Label num = new Label(step);
+        num.setAlignment(Pos.CENTER);
+        num.setPrefSize(24, 24);
+        num.setStyle("-fx-background-color: #238636; -fx-text-fill: white;"
+                + " -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 12px;");
+
+        Label t = PremiumUI.small(text);
+        t.setWrapText(true);
+
+        row.getChildren().addAll(num, t);
+        return row;
+    }
+
+    private VBox actionsCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Keep going", 20);
+
+        Button bookings = PremiumUI.primaryButton("View My Bookings");
+        bookings.setMaxWidth(Double.MAX_VALUE);
+        bookings.setOnAction(e -> new BookingsView().run());
+
+        Button another = PremiumUI.blueButton("Book Another Venue");
+        another.setMaxWidth(Double.MAX_VALUE);
+        another.setOnAction(e -> new ExploreView().run());
+
+        Button dashboard = PremiumUI.ghostButton("Player Dashboard →");
+        dashboard.setMaxWidth(Double.MAX_VALUE);
+        dashboard.setOnAction(e -> new PlayerDashboardView().run());
+
+        Button help = PremiumUI.ghostButton("Something wrong? Help & Support →");
+        help.setMaxWidth(Double.MAX_VALUE);
+        help.setOnAction(e -> new SupportView().run());
+
+        card.getChildren().addAll(title, bookings, another, dashboard, help);
+        return card;
+    }
+
+    private String safe(String value) {
+        return value == null ? "—" : value;
     }
 }
