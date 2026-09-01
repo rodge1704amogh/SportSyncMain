@@ -32,6 +32,28 @@ public class BusinessController {
         BusinessDao.add(business);
     }
 
+    public static BusinessModel getBusinessByEmail(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            return null;
+        }
+        String cleanEmail = email.trim().toLowerCase();
+
+        if (BusinessFirestoreDao.isAvailable()) {
+            BusinessFirestoreDao.ensureSeeded();
+            BusinessModel fromCloud = BusinessFirestoreDao.getByEmail(cleanEmail);
+            if (fromCloud != null) {
+                return fromCloud;
+            }
+        }
+
+        for (BusinessModel b : BusinessDao.getAll()) {
+            if (b.getEmail() != null && b.getEmail().equalsIgnoreCase(cleanEmail)) {
+                return b;
+            }
+        }
+        return null;
+    }
+
     public static boolean login(String email, String password) {
         return authenticate(email, password) != null;
     }

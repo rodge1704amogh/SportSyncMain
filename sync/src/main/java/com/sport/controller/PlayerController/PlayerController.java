@@ -52,4 +52,23 @@ public class PlayerController {
 
         return null;
     }
+
+    /**
+     * Sets (or clears, when avatarData is null) a player's circular profile
+     * picture and persists it to local storage and Firestore. Returns true if
+     * the player account was found and updated.
+     */
+    public static boolean updateAvatar(String email, String avatarData) {
+        if (email == null || email.trim().isEmpty()) {
+            return false;
+        }
+        PlayerModel player = getPlayerByEmail(email.trim().toLowerCase());
+        if (player == null) {
+            return false;
+        }
+        player.setAvatarData(avatarData);
+        com.sport.dao.PlayerDao.PlayerFirestoreDao.add(player); // set() overwrites cloud
+        com.sport.dao.PlayerDao.PlayerDao.add(player);          // upsert local
+        return true;
+    }
 }

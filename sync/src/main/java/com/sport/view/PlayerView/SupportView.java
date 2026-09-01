@@ -1,7 +1,6 @@
 package com.sport.view.PlayerView;
 
 import com.sport.controller.SupportController.SupportController;
-import com.sport.controller.NotificationController.NotificationController;
 import com.sport.model.SupportModel.SupportModel;
 import com.sport.view.Homepage.BookingsView;
 import com.sport.view.Homepage.ExploreView;
@@ -185,7 +184,6 @@ public class SupportView implements Runnable {
 
                         messageArea.clear();
                         msg.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
-                        NotificationController.sendTicketCreated(ticket);
                         msg.setText("Request submitted! Ticket ID: " + ticket.getTicketId());
                         refreshTicketsAsync();
 

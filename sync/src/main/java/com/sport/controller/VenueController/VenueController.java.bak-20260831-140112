@@ -1,0 +1,181 @@
+package com.sport.controller.VenueController;
+
+import com.sport.controller.BusinessController.BusinessController;
+import com.sport.dao.VenueDao.VenueDao;
+import com.sport.dao.VenueDao.VenueFirestoreDao;
+import com.sport.model.BusinessModel.BusinessModel;
+import com.sport.model.VenueModel.VenueModel;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+public class VenueController {
+
+    private static boolean seedAttempted = false;
+
+    public static ArrayList<VenueModel> getAllVenues() {
+        // Self-healing: make sure every approved partner (business account) has
+        // a player-visible venue listing, including partners approved before this
+        // feature or on another device. Writes missing listings to local + cloud.
+        syncBusinessesToCatalog();
+
+        ArrayList<VenueModel> result = new ArrayList<>();
+
+        if (VenueFirestoreDao.isAvailable()) {
+            ArrayList<VenueModel> cloud = VenueFirestoreDao.getAll();
+
+            if (cloud.isEmpty() && !seedAttempted) {
+                seedAttempted = true;
+                System.out.println("Seeding Firestore venues collection with demo venues...");
+                for (VenueModel venue : VenueDao.getAll()) {
+                    VenueFirestoreDao.add(venue);
+                }
+            }
+
+            // Merge cloud venues with any locally-registered ones (e.g. a venue
+            // created a moment ago from an approved partner) so newly approved
+            // venues are visible to players even before/without a cloud refresh.
+            for (VenueModel v : cloud) {
+                if (!containsVenue(result, v)) {
+                    result.add(v);
+                }
+            }
+        }
+
+        for (VenueModel v : VenueDao.getAll()) {
+            if (!containsVenue(result, v)) {
+                result.add(v);
+            }
+        }
+
+        return result;
+    }
+
+    private static boolean containsVenue(ArrayList<VenueModel> list, VenueModel venue) {
+        if (venue == null) {
+            return false;
+        }
+        for (VenueModel v : list) {
+            if (v.getName() != null && venue.getName() != null
+                    && v.getName().trim().equalsIgnoreCase(venue.getName().trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static VenueModel getVenueById(int id) {
+        for (VenueModel venue : getAllVenues()) {
+            if (venue.getId() == id) {
+                return venue;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Backfill: every approved partner (a BusinessModel that can log in) should
+     * have a matching venue listing players can find. If a business has no
+     * corresponding venue (by name), create it locally and in Firestore. This
+     * makes partners approved before/elsewhere visible automatically.
+     */
+    public static void syncBusinessesToCatalog() {
+        try {
+            ArrayList<BusinessModel> businesses;
+            try {
+                businesses = BusinessController.getAllBusinesses();
+            } catch (Throwable ignore) {
+                return;
+            }
+            if (businesses == null || businesses.isEmpty()) {
+                return;
+            }
+
+            // Names already represented (local + cloud) so we never duplicate.
+            Set<String> have = new HashSet<>();
+            for (VenueModel v : VenueDao.getAll()) {
+                if (v.getName() != null) {
+                    have.add(v.getName().trim().toLowerCase(Locale.ROOT));
+                }
+            }
+            if (VenueFirestoreDao.isAvailable()) {
+                for (VenueModel v : VenueFirestoreDao.getAll()) {
+                    if (v.getName() != null) {
+                        have.add(v.getName().trim().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+
+            for (BusinessModel b : businesses) {
+                String name = b == null ? null : b.getBusinessName();
+                if (name == null || name.trim().isEmpty()) {
+                    continue;
+                }
+                String key = name.trim().toLowerCase(Locale.ROOT);
+                if (have.contains(key)) {
+                    continue;
+                }
+                VenueModel v = new VenueModel(
+                        VenueDao.nextId(), name.trim(), "Multi-Sport", "Pune",
+                        0, 0.0, 0.0, 0, "VENUE", "LIVE");
+                VenueDao.add(v);
+                if (VenueFirestoreDao.isAvailable()) {
+                    VenueFirestoreDao.add(v);
+                }
+                have.add(key);
+            }
+        } catch (Exception e) {
+            System.out.println("Venue catalog sync skipped: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Registers a new venue listing (from an approved partner onboarding) into
+     * the local catalog and Firestore, so players can find it in Explore/search.
+     */
+    public static void addVenue(VenueModel venue) {
+        if (venue == null || venue.getName() == null || venue.getName().trim().isEmpty()) {
+            return;
+        }
+        if (venue.getId() <= 0) {
+            venue.setId(VenueDao.nextId());
+        }
+        if (venue.getStatus() == null || venue.getStatus().trim().isEmpty()) {
+            venue.setStatus("LIVE");
+        }
+        VenueDao.add(venue);
+        if (VenueFirestoreDao.isAvailable()) {
+            VenueFirestoreDao.add(venue);
+        }
+    }
+
+    /** Convenience used when a partner onboarding request is approved. */
+    public static void registerApprovedVenue(String name, String sport, String area,
+                                             int price, String icon) {
+        String cleanName = name == null ? "New Venue" : name.trim();
+        String cleanSport = (sport == null || sport.trim().isEmpty()) ? "Multi-Sport" : sport.trim();
+        String cleanArea = (area == null || area.trim().isEmpty()) ? "Pune" : area.trim();
+        int cleanPrice = price > 0 ? price : 500;
+        String cleanIcon = (icon == null || icon.trim().isEmpty()) ? "VENUE" : icon.trim();
+
+        VenueModel venue = new VenueModel(
+                VenueDao.nextId(), cleanName, cleanSport, cleanArea, cleanPrice,
+                0.0, 0.0, 0, cleanIcon, "LIVE");
+        addVenue(venue);
+    }
+
+    public static boolean hasVenueNamed(String name) {
+        if (name == null) {
+            return false;
+        }
+        String target = name.trim().toLowerCase(Locale.ROOT);
+        for (VenueModel v : getAllVenues()) {
+            if (v.getName() != null && v.getName().trim().toLowerCase(Locale.ROOT).equals(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

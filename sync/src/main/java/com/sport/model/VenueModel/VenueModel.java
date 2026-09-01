@@ -11,6 +11,9 @@ public class VenueModel {
     private int slots;
     private String icon;
     private String status;
+    private String locationUrl; // Google Maps link
+    private String imageData;   // legacy: first/primary photo (base64 data-URL)
+    private java.util.ArrayList<String> photos; // all uploaded venue photos
 
     public VenueModel() {
     }
@@ -49,4 +52,38 @@ public class VenueModel {
     public void setIcon(String icon) { this.icon = icon; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getLocationUrl() { return locationUrl; }
+    public void setLocationUrl(String locationUrl) { this.locationUrl = locationUrl; }
+
+    /** Primary photo (first of the gallery), kept for Firestore/back-compat. */
+    public String getImageData() {
+        if ((imageData == null || imageData.isEmpty()) && photos != null && !photos.isEmpty()) {
+            return photos.get(0);
+        }
+        return imageData;
+    }
+    public void setImageData(String imageData) {
+        this.imageData = imageData;
+    }
+
+    public java.util.ArrayList<String> getPhotos() { return photos; }
+    public void setPhotos(java.util.ArrayList<String> photos) {
+        this.photos = photos;
+        if (photos != null && !photos.isEmpty()) {
+            this.imageData = photos.get(0);
+        }
+    }
+
+    /** Adds a set of photos and keeps imageData pointed at the first one. */
+    public void setPhotosFrom(java.util.List<String> all) {
+        this.photos = new java.util.ArrayList<>();
+        if (all != null) {
+            for (String p : all) {
+                if (p != null && !p.trim().isEmpty()) {
+                    this.photos.add(p);
+                }
+            }
+        }
+        this.imageData = this.photos.isEmpty() ? null : this.photos.get(0);
+    }
 }

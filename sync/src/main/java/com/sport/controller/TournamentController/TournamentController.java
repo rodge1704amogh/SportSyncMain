@@ -1,7 +1,10 @@
 package com.sport.controller.TournamentController;
 
+import com.sport.dao.EmailDao.EmailApiClient;
+import com.sport.dao.NotificationDao.NotificationDao;
 import com.sport.dao.TournamentDao.TournamentDao;
 import com.sport.dao.TournamentDao.TournamentFirestoreDao;
+import com.sport.model.NotificationModel.NotificationModel;
 import com.sport.model.TournamentModel.TournamentModel;
 
 import java.time.LocalDateTime;
@@ -47,7 +50,81 @@ public class TournamentController {
         }
 
         TournamentDao.add(tournament);
+
+        // Notify every console (players, coaches, partners) — same pattern as slot broadcasts.
+        broadcastTournamentNotification(tournament);
+
         return tournament;
+    }
+
+    /** Pushes a "new tournament" alert to every role and emails the network. */
+    private static void broadcastTournamentNotification(TournamentModel t) {
+        String organizer = t.getOrganizerName() == null || t.getOrganizerName().trim().isEmpty()
+                ? "A partner" : t.getOrganizerName().trim();
+
+        String message = organizer + " just organized a new "
+                + (t.getSport() == null ? "" : t.getSport().trim() + " ")
+                + "tournament — " + t.getName()
+                + " at " + t.getVenue()
+                + " on " + t.getDate() + " (" + t.getSlot() + ")."
+                + " Format: " + t.getFormat() + " • Entry: " + t.getEntryFee()
+                + ". Open SportSync to register your team.";
+
+        NotificationDao.add(new NotificationModel(
+                t.getTournamentId(),
+                "NEW TOURNAMENT",
+                message,
+                "Just now",
+                "#8957e5",
+                NotificationDao.ALL_ROLES,
+                false
+        ));
+
+        notifyNetworkByEmail(t, message);
+    }
+
+    private static void notifyNetworkByEmail(TournamentModel t, String message) {
+        if (!EmailApiClient.isConfigured()) {
+            return; // demo without email configured — the in-app alert still appears
+        }
+
+        new Thread(() -> {
+            try {
+                String subject = "New tournament on SportSync • " + t.getName();
+                String body = "<div style=\"font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#c9d1d9;"
+                        + "padding:28px;border-radius:14px;\">"
+                        + "<h2 style=\"color:#8957e5;margin:0 0 8px 0;\">🏆 New tournament announced</h2>"
+                        + "<p style=\"color:#c9d1d9;\">" + message + "</p>"
+                        + "<p style=\"color:#8b949e;font-size:12px;margin-top:16px;\">SportSync notifications</p></div>";
+
+                java.util.ArrayList<String> recipients = new java.util.ArrayList<>();
+
+                for (com.sport.model.PlayerModel.PlayerModel p :
+                        com.sport.dao.PlayerDao.PlayerDao.getAll()) {
+                    if (p.getEmail() != null && p.getEmail().contains("@")) {
+                        recipients.add(p.getEmail());
+                    }
+                }
+                for (com.sport.model.CoachModel.CoachModel c :
+                        com.sport.dao.CoachDao.CoachDao.getAll()) {
+                    if (c.getEmail() != null && c.getEmail().contains("@")) {
+                        recipients.add(c.getEmail());
+                    }
+                }
+                for (com.sport.model.BusinessModel.BusinessModel b :
+                        com.sport.dao.BusinessDao.BusinessDao.getAll()) {
+                    if (b.getEmail() != null && b.getEmail().contains("@")) {
+                        recipients.add(b.getEmail());
+                    }
+                }
+
+                for (String to : recipients) {
+                    EmailApiClient.send(to, subject, body);
+                }
+            } catch (Exception e) {
+                System.out.println("Tournament notification email failed: " + e.getMessage());
+            }
+        }).start();
     }
 
     public static ArrayList<TournamentModel> getAllTournaments() {

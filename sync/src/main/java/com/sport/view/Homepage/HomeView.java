@@ -51,7 +51,9 @@ public class HomeView implements Runnable {
         );
 
         VBox left = new VBox(18);
-        left.setPrefWidth(700);
+        left.setPrefWidth(660);
+        left.setMinWidth(0);
+        HBox.setHgrow(left, Priority.ALWAYS);
 
         Label badge = PremiumUI.badge("LIVE IN PUNE • PREMIUM SPORTS BOOKING", PremiumUI.BLUE);
 
@@ -73,18 +75,21 @@ public class HomeView implements Runnable {
 
         actions.getChildren().addAll(explore, login, tournaments);
 
-        HBox stats = new HBox(16);
+        FlowPane stats = new FlowPane(16, 16);
+        stats.setAlignment(Pos.CENTER_LEFT);
         stats.getChildren().addAll(
-                PremiumUI.statCard("230+", "Verified venues", PremiumUI.BLUE),
-                PremiumUI.statCard("48k+", "Slots booked", PremiumUI.GREEN),
-                PremiumUI.statCard("120+", "Certified coaches", PremiumUI.PURPLE),
-                PremiumUI.statCard("4.8★", "Average rating", PremiumUI.GOLD)
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.venueLabel(), "Verified venues", PremiumUI.BLUE),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.bookingsLabel(), "Slots booked", PremiumUI.GREEN),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.coachesLabel(), "Certified coaches", PremiumUI.PURPLE),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.ratingLabel() + "★", "Average rating", PremiumUI.GOLD)
         );
 
         left.getChildren().addAll(badge, title, subtitle, actions, stats);
 
         VBox right = PremiumUI.glassCard();
-        right.setPrefWidth(390);
+        right.setPrefWidth(360);
+        right.setMinWidth(280);
+        right.setMaxWidth(390);
 
         Label live = PremiumUI.badge("LIVE MATCHDAY PANEL", PremiumUI.GREEN);
         Label cardTitle = PremiumUI.title("Today in Pune", 25);
@@ -137,6 +142,9 @@ public class HomeView implements Runnable {
 
         TextField search = PremiumUI.searchField("Try: football in Baner, badminton in Kothrud, cricket nets...");
         search.setPrefWidth(520);
+        search.setMinWidth(180);
+        HBox.setHgrow(search, Priority.ALWAYS);
+        search.setMaxWidth(Double.MAX_VALUE);
 
         Button searchBtn = PremiumUI.primaryButton("Search");
         searchBtn.setOnAction(e -> AuthGuard.requirePlayer(() -> new ExploreView(search.getText()).run()));
@@ -146,7 +154,8 @@ public class HomeView implements Runnable {
 
         row.getChildren().addAll(search, searchBtn, coachBtn);
 
-        HBox chips = new HBox(10);
+        FlowPane chips = new FlowPane(10, 10);
+        chips.setAlignment(Pos.CENTER_LEFT);
         chips.getChildren().addAll(
                 sportChip("⚽ Football"),
                 sportChip("🏏 Cricket"),
@@ -173,11 +182,17 @@ public class HomeView implements Runnable {
 
         section.getChildren().add(PremiumUI.sectionHeader("Trending venues near you", "View all →", () -> AuthGuard.requirePlayer(() -> new ExploreView().run())));
 
-        HBox cards = new HBox(18);
+        FlowPane cards = new FlowPane(18, 18);
+        cards.setAlignment(Pos.CENTER_LEFT);
 
         ArrayList<BusinessModel> venues = BusinessController.getAllBusinesses();
+        int shown = 0;
         for (BusinessModel venue : venues) {
+            if (shown >= 6) {
+                break; // keep the home row tidy; the full list lives in Explore
+            }
             cards.getChildren().add(venueCard(venue));
+            shown++;
         }
 
         section.getChildren().add(cards);
@@ -186,13 +201,15 @@ public class HomeView implements Runnable {
 
     private VBox venueCard(BusinessModel venue) {
         VBox card = PremiumUI.card();
-        card.setPrefWidth(360);
+        card.setPrefWidth(340);
+        card.setMinWidth(280);
+        card.setMaxWidth(360);
 
-        StackPane image = createVenueImage(venue.getId(), 320, 135);
+        StackPane image = createVenueImage(venue.getId(), 320, 135, firstPhotoOf(venue));
 
         Label name = PremiumUI.title(venue.getBusinessName(), 18);
         Label meta = PremiumUI.subtitle("📍 Pune • Verified venue • Owner: " + venue.getOwnerName());
-        Label rating = new Label("⭐ 4.8 rating • Live slots • Instant confirmation");
+        Label rating = new Label("⭐ " + venueRatingText(venue.getBusinessName()) + " • Live slots • Instant confirmation");
         rating.setStyle("-fx-text-fill: " + PremiumUI.GOLD + "; -fx-font-size: 12px; -fx-font-weight: bold;");
 
         HBox bottom = new HBox(10);
@@ -213,7 +230,31 @@ public class HomeView implements Runnable {
     }
 
 
-    private StackPane createVenueImage(int venueId, double width, double height) {
+    /** Real rating text for a venue card (matched by name), else "New listing". */
+    private String venueRatingText(String businessName) {
+        try {
+            for (com.sport.model.VenueModel.VenueModel v :
+                    com.sport.controller.VenueController.VenueController.getAllVenues()) {
+                if (v.getName() != null && v.getName().equalsIgnoreCase(businessName) && v.getRating() > 0) {
+                    return String.format(java.util.Locale.US, "%.1f", v.getRating()) + " rating";
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return "New listing";
+    }
+
+    private String firstPhotoOf(com.sport.model.BusinessModel.BusinessModel b) {
+        if (b == null) {
+            return null;
+        }
+        if (b.getPhotos() != null && !b.getPhotos().isEmpty()) {
+            return b.getPhotos().get(0);
+        }
+        return b.getImageData();
+    }
+
+    private StackPane createVenueImage(int venueId, double width, double height, String uploadedPhoto) {
         StackPane imageBox = new StackPane();
         imageBox.setPrefSize(width, height);
         imageBox.setMaxWidth(Double.MAX_VALUE);
@@ -224,14 +265,32 @@ public class HomeView implements Runnable {
                 "-fx-border-color: #30363d;"
         );
 
+        javafx.scene.image.ImageView imageView = null;
+
+        // Prefer the partner's uploaded photo.
+        if (uploadedPhoto != null && uploadedPhoto.startsWith("data:image")) {
+            try {
+                String b64 = uploadedPhoto.substring(uploadedPhoto.indexOf(',') + 1);
+                byte[] bytes = java.util.Base64.getDecoder().decode(b64);
+                javafx.scene.image.Image img = new javafx.scene.image.Image(new java.io.ByteArrayInputStream(bytes));
+                imageView = new javafx.scene.image.ImageView(img);
+            } catch (Exception ignore) {
+                imageView = null;
+            }
+        }
+
         String imagePath = getVenueImagePath(venueId);
 
         try {
-            java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
+            if (imageView == null) {
+                java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
+                if (stream != null) {
+                    javafx.scene.image.Image img = new javafx.scene.image.Image(stream);
+                    imageView = new javafx.scene.image.ImageView(img);
+                }
+            }
 
-            if (stream != null) {
-                javafx.scene.image.Image img = new javafx.scene.image.Image(stream);
-                javafx.scene.image.ImageView imageView = new javafx.scene.image.ImageView(img);
+            if (imageView != null) {
                 imageView.setFitWidth(width);
                 imageView.setFitHeight(height);
                 imageView.setPreserveRatio(false);
@@ -315,7 +374,8 @@ public class HomeView implements Runnable {
 
         section.getChildren().add(PremiumUI.sectionHeader("One platform for the complete sports ecosystem", null, null));
 
-        HBox row = new HBox(18);
+        FlowPane row = new FlowPane(18, 18);
+        row.setAlignment(Pos.CENTER_LEFT);
         row.getChildren().addAll(
                 ecosystemCard("Players", "Book venues, pay securely, track bookings and discover tournaments.", AppSession.isPlayerLoggedIn() ? "Open Player Dashboard" : "Open Player Portal", PremiumUI.GREEN, () -> openPlayerPortal()),
                 ecosystemCard("Coaches", "Manage KYC, students, availability, sessions and coaching earnings.", "Coach Login", "#1f6feb", () -> new com.sport.view.CoachView.CoachLoginView().run()),
@@ -329,7 +389,9 @@ public class HomeView implements Runnable {
 
     private VBox ecosystemCard(String role, String desc, String buttonText, String color, Runnable action) {
         VBox card = PremiumUI.card();
-        card.setPrefWidth(275);
+        card.setPrefWidth(260);
+        card.setMinWidth(240);
+        card.setMaxWidth(285);
 
         Label badge = PremiumUI.badge(role.toUpperCase(), color);
         Label title = PremiumUI.title(role, 22);
@@ -361,6 +423,15 @@ public class HomeView implements Runnable {
         grid.setHgap(18);
         grid.setVgap(18);
 
+        // Let the three columns share the available width and shrink so the grid
+        // never forces horizontal overflow on smaller screens.
+        for (int c = 0; c < 3; c++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(33.33);
+            cc.setMinWidth(240);
+            grid.getColumnConstraints().add(cc);
+        }
+
         grid.add(featureCard("Smart Search", "Filter venues by sport, area, price, availability and popularity."), 0, 0);
         grid.add(featureCard("Protected Access", "Important Player features are available only after login."), 1, 0);
         grid.add(featureCard("Digital Booking Pass", "Confirmed bookings generate a presentation-ready booking receipt."), 2, 0);
@@ -374,7 +445,8 @@ public class HomeView implements Runnable {
 
     private VBox featureCard(String title, String desc) {
         VBox card = PremiumUI.card();
-        card.setPrefWidth(360);
+        card.setMinWidth(0);
+        card.setMaxWidth(Double.MAX_VALUE);
         Label icon = PremiumUI.badge("PREMIUM", PremiumUI.BLUE);
         Label t = PremiumUI.title(title, 18);
         Label d = PremiumUI.subtitle(desc);

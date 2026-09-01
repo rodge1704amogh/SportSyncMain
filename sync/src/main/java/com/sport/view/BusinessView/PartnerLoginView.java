@@ -49,9 +49,9 @@ public class PartnerLoginView implements Runnable {
 
         HBox stats = new HBox(14);
         stats.getChildren().addAll(
-                stat("68%", "Occupancy"),
-                stat("₹3.01L", "Monthly"),
-                stat("230+", "Partners")
+                stat(com.sport.controller.StatsController.PlatformStats.venueLabel(), "Venues live"),
+                stat(com.sport.controller.StatsController.PlatformStats.revenueLabel(), "Collected"),
+                stat(com.sport.controller.StatsController.PlatformStats.occupancyPercent() + "%", "Venues booked")
         );
         left.getChildren().add(stats);
 

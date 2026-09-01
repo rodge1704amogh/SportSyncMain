@@ -34,8 +34,23 @@ public class AdminFirestoreDao {
                 return;
             }
 
-            AdminModel demo = new AdminModel(1, "admin@sportsync.com", "password123", "SportSync Admin", "admin@sportsync.com");
-            db.collection(COLLECTION).document("admin@sportsync.com").set(demo);
+            // Seed from the same list the local AdminDao uses, so the cloud
+            // "admins" collection and the offline/demo login can never disagree.
+            java.util.ArrayList<AdminModel> seedAdmins = AdminDao.getAll();
+            if (seedAdmins == null || seedAdmins.isEmpty()) {
+                seedAdmins = new java.util.ArrayList<>();
+                seedAdmins.add(new AdminModel(1, "admin@sportsync.com", "password123",
+                        "SportSync Admin", "admin@sportsync.com"));
+            }
+
+            for (AdminModel admin : seedAdmins) {
+                String email = admin.getEmail();
+                if (email == null || !email.contains("@")) {
+                    continue; // a cloud doc is keyed by a real email
+                }
+                db.collection(COLLECTION).document(email.trim().toLowerCase()).set(admin);
+            }
+
             System.out.println("Seeded Firestore admins collection (doc ID = email).");
             seeded = true;
         } catch (Exception e) {

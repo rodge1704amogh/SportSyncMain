@@ -164,7 +164,7 @@ public class ExploreView implements Runnable {
         HBox top = new HBox(18);
         top.setAlignment(Pos.CENTER_LEFT);
 
-        StackPane icon = createVenueImage(venue.id, venue.icon);
+        StackPane icon = createVenueImage(venue.id, venue.icon, venue.photo);
 
         VBox info = new VBox(6);
 
@@ -222,7 +222,7 @@ public class ExploreView implements Runnable {
     }
 
 
-    private StackPane createVenueImage(int venueId, String fallbackIcon) {
+    private StackPane createVenueImage(int venueId, String fallbackIcon, String uploadedPhoto) {
         StackPane imageBox = new StackPane();
         imageBox.setPrefSize(115, 92);
         imageBox.setMinSize(115, 92);
@@ -234,38 +234,54 @@ public class ExploreView implements Runnable {
                 "-fx-border-color: #30363d;"
         );
 
-        String imagePath = getVenueImagePath(venueId);
+        javafx.scene.image.ImageView imageView = null;
 
-        try {
-            java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
-
-            if (stream != null) {
-                javafx.scene.image.Image img = new javafx.scene.image.Image(stream);
-                javafx.scene.image.ImageView imageView = new javafx.scene.image.ImageView(img);
-                imageView.setFitWidth(115);
-                imageView.setFitHeight(92);
-                imageView.setPreserveRatio(false);
-                imageView.setSmooth(true);
-
-                imageBox.getChildren().add(imageView);
-
-                Label badge = new Label(getVenueShortBadge(venueId));
-                badge.setStyle(
-                        "-fx-background-color: rgba(13,17,23,0.72);" +
-                        "-fx-text-fill: white;" +
-                        "-fx-font-size: 9px;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-padding: 4 8;" +
-                        "-fx-background-radius: 12px;"
-                );
-                StackPane.setAlignment(badge, Pos.BOTTOM_LEFT);
-                StackPane.setMargin(badge, new Insets(8));
-
-                imageBox.getChildren().add(badge);
-                return imageBox;
+        // Prefer the partner-uploaded photo.
+        if (uploadedPhoto != null && uploadedPhoto.startsWith("data:image")) {
+            try {
+                String b64 = uploadedPhoto.substring(uploadedPhoto.indexOf(',') + 1);
+                byte[] bytes = java.util.Base64.getDecoder().decode(b64);
+                javafx.scene.image.Image img = new javafx.scene.image.Image(new java.io.ByteArrayInputStream(bytes));
+                imageView = new javafx.scene.image.ImageView(img);
+            } catch (Exception ignore) {
+                imageView = null;
             }
-        } catch (Exception e) {
-            System.out.println("Could not load explore venue image: " + imagePath + " because " + e.getMessage());
+        }
+
+        // Otherwise fall back to the bundled demo asset.
+        if (imageView == null) {
+            String imagePath = getVenueImagePath(venueId);
+            try {
+                java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
+                if (stream != null) {
+                    javafx.scene.image.Image img = new javafx.scene.image.Image(stream);
+                    imageView = new javafx.scene.image.ImageView(img);
+                }
+            } catch (Exception e) {
+                System.out.println("Could not load explore venue image: " + imagePath + " because " + e.getMessage());
+            }
+        }
+
+        if (imageView != null) {
+            imageView.setFitWidth(115);
+            imageView.setFitHeight(92);
+            imageView.setPreserveRatio(false);
+            imageView.setSmooth(true);
+            imageBox.getChildren().add(imageView);
+
+            Label badge = new Label(getVenueShortBadge(venueId));
+            badge.setStyle(
+                    "-fx-background-color: rgba(13,17,23,0.72);" +
+                    "-fx-text-fill: white;" +
+                    "-fx-font-size: 9px;" +
+                    "-fx-font-weight: bold;" +
+                    "-fx-padding: 4 8;" +
+                    "-fx-background-radius: 12px;"
+            );
+            StackPane.setAlignment(badge, Pos.BOTTOM_LEFT);
+            StackPane.setMargin(badge, new Insets(8));
+            imageBox.getChildren().add(badge);
+            return imageBox;
         }
 
         Label fallback = new Label(fallbackIcon == null ? "🏟️" : fallbackIcon);
@@ -300,6 +316,8 @@ public class ExploreView implements Runnable {
         ArrayList<VenueItem> list = new ArrayList<>();
 
         for (VenueModel venue : VenueController.getAllVenues()) {
+            java.util.List<String> photos = VenueController.photosFor(venue);
+            String photo = photos.isEmpty() ? null : photos.get(0);
             list.add(new VenueItem(
                     venue.getId(),
                     venue.getName(),
@@ -309,7 +327,8 @@ public class ExploreView implements Runnable {
                     venue.getRating(),
                     venue.getDistanceKm(),
                     venue.getSlots(),
-                    venue.getIcon()));
+                    venue.getIcon(),
+                    photo));
         }
 
         return list;
@@ -337,8 +356,10 @@ public class ExploreView implements Runnable {
         double distance;
         int slots;
         String icon;
+        String photo; // partner-uploaded photo (base64 data-URL) or null
 
-        VenueItem(int id, String name, String sport, String area, int price, double rating, double distance, int slots, String icon) {
+        VenueItem(int id, String name, String sport, String area, int price, double rating,
+                  double distance, int slots, String icon, String photo) {
             this.id = id;
             this.name = name;
             this.sport = sport;
@@ -348,6 +369,7 @@ public class ExploreView implements Runnable {
             this.distance = distance;
             this.slots = slots;
             this.icon = icon;
+            this.photo = photo;
         }
     }
 }

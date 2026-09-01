@@ -1,7 +1,12 @@
 package com.sport.view.BusinessView;
 
+import com.sport.controller.BusinessController.PartnerStats;
+import com.sport.model.BusinessModel.BusinessModel;
+import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
+
+import java.util.ArrayList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -84,10 +89,10 @@ public class PartnerVenuesView extends VBox implements Runnable {
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("3", "Live venues", PremiumUI.BLUE),
-                PremiumUI.statCard("9", "Playing surfaces", PremiumUI.GREEN),
-                PremiumUI.statCard("82%", "Avg utilization", PremiumUI.PURPLE),
-                PremiumUI.statCard("4.7★", "Player rating", PremiumUI.GOLD)
+                PremiumUI.statCard(String.valueOf(PartnerStats.venueCount()), "Live venues", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(PartnerStats.bookingCount()), "Total bookings", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(PartnerStats.openSlotCount()), "Open slots", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(PartnerStats.totalPlayers()), "Players hosted", PremiumUI.GOLD)
         );
         return row;
     }
@@ -98,14 +103,40 @@ public class PartnerVenuesView extends VBox implements Runnable {
         HBox header = PremiumUI.sectionHeader("Your Listings", "Bookings →", () -> new PartnerBookingsView().run());
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                venueRow("⚽", "Turf Arena Baner", "Football 7s • Box Cricket", "₹900 – ₹1,100 / hr", "07:00 AM – 11:00 PM", "82% UTILIZED", "LIVE"),
-                venueRow("🏸", "Smash Point Kothrud", "Badminton • 4 courts", "₹400 – ₹500 / hr", "06:00 AM – 10:00 PM", "76% UTILIZED", "LIVE"),
-                venueRow("🏏", "Greenfield Cricket Hub", "Cricket nets • Box cricket", "₹1,200 – ₹1,400 / hr", "06:00 AM – 09:00 PM", "88% UTILIZED", "LIVE")
-        );
+
+        ArrayList<BusinessModel> businesses = PartnerStats.myBusinesses();
+        if (businesses.isEmpty()) {
+            Label empty = PremiumUI.small("No venues live yet. Onboard a venue below - admin verification takes it live.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        } else {
+            for (BusinessModel bz : businesses) {
+                String name = bz.getBusinessName() == null ? "Venue" : bz.getBusinessName();
+                int bookings = bookingsFor(name);
+                list.getChildren().add(venueRow("📍", name,
+                        bz.getVenueCount() + " listing(s) • owner " + safe(bz.getOwnerName()),
+                        bookings + " booking(s)",
+                        safe(bz.getPhone()),
+                        bookings + " BOOKINGS", "LIVE"));
+            }
+        }
 
         card.getChildren().addAll(header, list);
         return card;
+    }
+
+    private int bookingsFor(String venueName) {
+        int n = 0;
+        for (BookingModel b : PartnerStats.myBookings()) {
+            if (b.getVenueName() != null && b.getVenueName().equalsIgnoreCase(venueName.trim())) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static String safe(String v) {
+        return v == null || v.trim().isEmpty() ? "—" : v;
     }
 
     private VBox venueRow(String icon, String name, String sports, String price, String hours, String util, String status) {
@@ -172,14 +203,14 @@ public class PartnerVenuesView extends VBox implements Runnable {
     private VBox venueHealthCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Venue Health", 20);
+        Label title = PremiumUI.title("Venue Snapshot", 20);
 
         card.getChildren().addAll(
                 title,
-                healthRow("Documents verified", "GST + agreement on file", "#3fb950"),
-                healthRow("Listing photos", "12 photos across 3 venues", "#3fb950"),
-                healthRow("Response rate", "96% • under 2 hours", "#3fb950"),
-                healthRow("Rating trend", "4.7★ • up 0.2 this month", "#d29922")
+                healthRow("Venues live", String.valueOf(PartnerStats.venueCount()), "#3fb950"),
+                healthRow("Total bookings", String.valueOf(PartnerStats.bookingCount()), "#3fb950"),
+                healthRow("Collected revenue", "₹" + PartnerStats.revenue(), "#3fb950"),
+                healthRow("Open slots", String.valueOf(PartnerStats.openSlotCount()), "#d29922")
         );
 
         return card;

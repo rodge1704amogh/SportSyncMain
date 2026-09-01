@@ -5,8 +5,16 @@ import com.sport.controller.BusinessController.BusinessController;
 import com.sport.controller.CoachController.CoachController;
 import com.sport.controller.PlayerController.BookingController;
 import com.sport.controller.PlayerController.PlayerController;
+import com.sport.controller.SlotController.SlotController;
+import com.sport.controller.SupportController.SupportController;
+import com.sport.controller.TournamentController.TournamentController;
+import com.sport.controller.VerificationController.VerificationController;
 import com.sport.dao.PlayerDao.FirebaseService;
 import com.sport.model.PlayerModel.BookingModel;
+import com.sport.model.SlotModel.SlotModel;
+import com.sport.model.SupportModel.SupportModel;
+import com.sport.model.TournamentModel.TournamentModel;
+import com.sport.model.VerificationModel.VerificationModel;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.HomeView;
 import com.sport.view.Shared.AppSession;
@@ -47,7 +55,11 @@ public class AdminMainLayout extends BorderPane implements Runnable {
     }
 
     public AdminMainLayout(String page) {
-        setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+        // Light looked-up text color so default labels, table cells and placeholders
+        // stay readable on the dark admin theme (pure JavaFX, no stylesheet).
+        setStyle("-fx-background-color: " + PremiumUI.BG + ";"
+                + " -fx-text-background-color: #e6edf3;"
+                + " -fx-text-fill: #e6edf3;");
         setLeft(buildSidebar());
 
         VBox center = new VBox();
@@ -327,7 +339,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
 
         VBox right = new VBox(20);
         right.setPrefWidth(380);
-        right.getChildren().addAll(verifyCard(), supportCard(), healthCard());
+        right.getChildren().addAll(activityCard(), verifyCard(), supportCard(), healthCard());
 
         body.getChildren().addAll(left, right);
         content.getChildren().add(body);
@@ -429,6 +441,123 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         return row;
     }
 
+    /** Live, cross-role activity feed: bookings, published slots, tickets, verifications. */
+    private VBox activityCard() {
+        VBox card = PremiumUI.card();
+        card.getChildren().add(PremiumUI.title("Live Network Activity", 20));
+
+        ArrayList<BookingModel> bookings = liveBookings();
+        ArrayList<SlotModel> slots = safeList(() -> SlotController.getAllSlots());
+        ArrayList<TournamentModel> tournaments = safeList(() -> TournamentController.getAllTournaments());
+        ArrayList<SupportModel> tickets = safeList(() -> SupportController.getAllTickets());
+        ArrayList<VerificationModel> verifications = safeList(() -> VerificationController.getAllRequests());
+
+        int shown = 0;
+
+        // Latest bookings (player activity)
+        for (BookingModel b : bookings) {
+            if (shown >= 8) break;
+            String who = b.getPlayerName() == null ? "Player" : b.getPlayerName();
+            card.getChildren().add(activityRow(
+                    "₹" + b.getAmount() + " • " + who,
+                    "booked " + (b.getVenueName() == null ? "a slot" : b.getVenueName()),
+                    "#3fb950"));
+            shown++;
+        }
+
+        // Published slots (partner / coach activity)
+        for (SlotModel s : slots) {
+            if (shown >= 8) break;
+            String actor = s.getProviderName() == null
+                    ? (SlotController.COACH.equalsIgnoreCase(s.getProviderType()) ? "Coach" : "Partner")
+                    : s.getProviderName();
+            String label = SlotController.COACH.equalsIgnoreCase(s.getProviderType()) ? "Coach" : "Partner";
+            card.getChildren().add(activityRow(
+                    label + " • " + actor,
+                    "opened slot " + safe(s.getDate()) + " " + safe(s.getTimeSlot()),
+                    SlotController.COACH.equalsIgnoreCase(s.getProviderType()) ? "#a371f7" : "#d29922"));
+            shown++;
+        }
+
+        // Newly organized tournaments (any role)
+        for (TournamentModel tr : tournaments) {
+            if (shown >= 8) break;
+            String role = tr.getOrganizerRole() == null ? "ORGANIZER" : tr.getOrganizerRole().toUpperCase();
+            String actor = tr.getOrganizerName() == null ? role : tr.getOrganizerName();
+            card.getChildren().add(activityRow(
+                    "🏆 " + role + " • " + actor,
+                    "organized " + safe(tr.getName()) + " • " + safe(tr.getSport())
+                            + " • " + safe(tr.getDate()) + " at " + safe(tr.getVenue()),
+                    "#8957e5"));
+            shown++;
+        }
+
+        // Support tickets
+        for (SupportModel t : tickets) {
+            if (shown >= 8) break;
+            card.getChildren().add(activityRow(
+                    "Support • " + (t.getUserName() == null ? "User" : t.getUserName()),
+                    safe(t.getCategory()) + (t.getStatus() == null ? "" : " (" + t.getStatus() + ")"),
+                    "#58a6ff"));
+            shown++;
+        }
+
+        // Verification requests
+        for (VerificationModel v : verifications) {
+            if (shown >= 8) break;
+            card.getChildren().add(activityRow(
+                    "Verification • " + (v.getName() == null ? "Applicant" : v.getName()),
+                    safe(v.getType()) + (v.getStatus() == null ? "" : " (" + v.getStatus() + ")"),
+                    "#f39c12"));
+            shown++;
+        }
+
+        if (shown == 0) {
+            Label empty = PremiumUI.subtitle("No network activity yet - this feed updates live as players, partners and coaches act.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+        }
+
+        return card;
+    }
+
+    private HBox activityRow(String title, String detail, String color) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(9, 10, 9, 10));
+        row.setStyle(
+                "-fx-background-color: #161b22;" +
+                "-fx-border-color: #30363d;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;");
+
+        Label dot = new Label("●");
+        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 12px;");
+
+        VBox text = new VBox(2);
+        Label t = PremiumUI.title(title, 13);
+        t.setWrapText(true);
+        Label d = PremiumUI.small(detail);
+        d.setWrapText(true);
+        text.getChildren().addAll(t, d);
+
+        row.getChildren().addAll(dot, text);
+        return row;
+    }
+
+    private String safe(String value) {
+        return value == null || value.trim().isEmpty() ? "—" : value;
+    }
+
+    private <T> ArrayList<T> safeList(java.util.function.Supplier<ArrayList<T>> supplier) {
+        try {
+            ArrayList<T> result = supplier.get();
+            return result == null ? new ArrayList<>() : result;
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
     private VBox verifyCard() {
         VBox card = PremiumUI.card();
 
@@ -476,12 +605,24 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         String cloudText = cloud ? "Firestore connected" : "Offline mode — in-memory data";
         String cloudColor = cloud ? "#3fb950" : "#d29922";
 
+        // Real counts derived from live data (not hardcoded figures).
+        long users = PlayerController.getAllPlayers().size()
+                + CoachController.getAllCoaches().size()
+                + BusinessController.getAllBusinesses().size();
+        long openSupport = 0;
+        try {
+            openSupport = SupportController.getAllTickets().stream()
+                    .filter(t -> t.getStatus() != null && t.getStatus().toLowerCase().contains("open"))
+                    .count();
+        } catch (Exception ignored) {
+        }
+
         card.getChildren().addAll(
                 title,
                 healthRow(cloudText, cloudColor),
-                healthRow("4 role portals live", "#3fb950"),
-                healthRow("7 console modules", "#58a6ff"),
-                healthRow("Booking + support pipelines active", "#3fb950")
+                healthRow(users + " registered users on platform", "#3fb950"),
+                healthRow(BookingController.getAllBookings().size() + " total bookings in pipeline", "#58a6ff"),
+                healthRow(openSupport + " open support ticket(s)", openSupport > 0 ? "#d29922" : "#3fb950")
         );
         return card;
     }

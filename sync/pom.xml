@@ -26,6 +26,13 @@
             <version>9.2.0</version>
         </dependency>
 
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20250107</version>
+        </dependency>
+
+
     </dependencies>
 
     <build>

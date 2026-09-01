@@ -49,9 +49,9 @@ public class CoachLoginView implements Runnable {
 
         HBox stats = new HBox(14);
         stats.getChildren().addAll(
-                stat("46", "Students"),
-                stat("4.8★", "Rating"),
-                stat("₹31K", "Monthly")
+                stat(com.sport.controller.StatsController.PlatformStats.bookingsLabel(), "Sessions booked"),
+                stat(com.sport.controller.StatsController.PlatformStats.coachesLabel(), "Coaches"),
+                stat(com.sport.controller.StatsController.PlatformStats.ratingLabel() + "★", "Avg rating")
         );
         left.getChildren().add(stats);
 

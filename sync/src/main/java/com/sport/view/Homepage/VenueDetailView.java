@@ -1,9 +1,11 @@
 package com.sport.view.Homepage;
 
 import com.sport.controller.BusinessController.BusinessController;
+import com.sport.controller.PlayerController.BookingController;
 import com.sport.controller.VenueController.VenueController;
 import com.sport.model.VenueModel.VenueModel;
 import com.sport.model.BusinessModel.BusinessModel;
+import com.sport.util.ImageUtil;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.PlayerNavigation;
@@ -38,6 +40,8 @@ public class VenueDetailView implements Runnable {
     private int slotPrice;
     private int selectedDuration = 1;
     private int players = 6;
+    private int venueBasePrice;
+    private Label slotStatusLabel;
 
     private final FlowPane dateChips = new FlowPane(8, 8);
     private final FlowPane slotChips = new FlowPane(8, 8);
@@ -66,6 +70,7 @@ public class VenueDetailView implements Runnable {
 
         VenueModel venue = VenueController.getVenueById(businessId);
         int basePrice = venue != null ? venue.getPrice() : basePriceFor(businessId);
+        this.venueBasePrice = basePrice;
         String sportLabel = venue != null ? venue.getSport() : sportFor(businessId);
 
         VBox page = new VBox(24);
@@ -80,6 +85,7 @@ public class VenueDetailView implements Runnable {
         VBox left = new VBox(20);
         left.setPrefWidth(770);
         left.getChildren().addAll(
+                photoGalleryCard(venue),
                 heroCard(business, sportLabel, basePrice),
                 bookingCard(basePrice),
                 summaryCard());
@@ -118,6 +124,36 @@ public class VenueDetailView implements Runnable {
         return row;
     }
 
+    /**
+     * Gallery of the photos the partner uploaded at onboarding. Shown as soon as
+     * the venue is approved and slots are added (photos come from the approved
+     * venue/business record). If none exist, nothing is rendered.
+     */
+    private VBox photoGalleryCard(VenueModel venue) {
+        VBox card = PremiumUI.card();
+        card.setPadding(new Insets(16));
+
+        java.util.List<String> photos = VenueController.photosFor(venue);
+        if (photos == null || photos.isEmpty()) {
+            card.getChildren().clear();
+            card.setManaged(false);
+            card.setVisible(false);
+            return card;
+        }
+
+        card.getChildren().add(PremiumUI.title("Venue photos", 18));
+        card.getChildren().add(PremiumUI.small("Photos shared by the venue partner."));
+
+        javafx.scene.layout.FlowPane strip = new javafx.scene.layout.FlowPane(10, 10);
+        for (String data : photos) {
+            javafx.scene.image.ImageView img = ImageUtil.imageViewFromData(data, 230, 160);
+            img.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 10;");
+            strip.getChildren().add(img);
+        }
+        card.getChildren().add(strip);
+        return card;
+    }
+
     private VBox heroCard(BusinessModel business, String sportLabel, int basePrice) {
         VBox hero = PremiumUI.glassCard();
         hero.setPadding(new Insets(26));
@@ -149,9 +185,14 @@ public class VenueDetailView implements Runnable {
         buildDateChips();
         card.getChildren().add(dateChips);
 
-        card.getChildren().add(PremiumUI.small("2. Pick a slot (evening = peak rate)"));
-        buildSlotChips(basePrice);
+        card.getChildren().add(PremiumUI.small("2. Pick a slot (only hours this venue has published)"));
         card.getChildren().add(slotChips);
+
+        slotStatusLabel = new Label("Pick a date to see this venue's published hours.");
+        slotStatusLabel.setWrapText(true);
+        slotStatusLabel.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+        card.getChildren().add(slotStatusLabel);
+        buildSlotChips(basePrice);
 
         card.getChildren().add(PremiumUI.small("3. Duration"));
         buildDurationChips();
@@ -184,6 +225,7 @@ public class VenueDetailView implements Runnable {
             chip.setOnAction(e -> {
                 selectedDate = label;
                 restyle(dateChips, chip);
+                buildSlotChips(venueBasePrice);
                 refreshTotal();
             });
 
@@ -191,32 +233,36 @@ public class VenueDetailView implements Runnable {
         }
     }
 
+    /**
+     * Builds the slot chips STRICTLY from the hours the venue partner published
+     * (SlotController) for the selected date. Hours the partner never published
+     * are not offered. Booked published hours are disabled via
+     * {@link #applySlotAvailability()}. When nothing is published/bookable the
+     * area shows an honest "No slots available / All booked" message.
+     */
     private void buildSlotChips(int basePrice) {
         ToggleGroup group = new ToggleGroup();
         slotChips.getChildren().clear();
 
-        String[][] slots = {
-                {"06:00 AM", String.valueOf(basePrice)},
-                {"09:00 AM", String.valueOf(basePrice)},
-                {"12:00 PM", String.valueOf(basePrice)},
-                {"05:00 PM", String.valueOf((int) Math.round(basePrice * 1.25 / 25.0) * 25)},
-                {"07:00 PM", String.valueOf((int) Math.round(basePrice * 1.25 / 25.0) * 25)},
-                {"09:00 PM", String.valueOf((int) Math.round(basePrice * 1.25 / 25.0) * 25)}
-        };
+        java.util.List<com.sport.model.SlotModel.SlotModel> published = (selectedDate == null)
+                ? java.util.Collections.emptyList()
+                : com.sport.controller.SlotController.SlotController.getVenueSlotsForDate(venueName(), selectedDate);
 
-        for (int i = 0; i < slots.length; i++) {
-            String label = slots[i][0] + "  •  ₹" + slots[i][1];
-            int price = Integer.parseInt(slots[i][1]);
-            String slotTime = slots[i][0];
+        int index = 0;
+        for (com.sport.model.SlotModel.SlotModel s : published) {
+            String start = s.getTimeSlot() == null ? "" : s.getTimeSlot().trim();
+            if (start.isEmpty()) {
+                continue;
+            }
+            int price = basePrice > 0 ? basePrice : 0;
+            String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
+            String label = range + "  •  ₹" + price;
+            final String slotTime = start;
 
             ToggleButton chip = new ToggleButton(label);
             chip.setToggleGroup(group);
-            styleChip(chip, i == 3);
-            if (i == 3) {
-                group.selectToggle(chip);
-                selectedSlot = slotTime;
-                slotPrice = price;
-            }
+            chip.setUserData(slotTime);
+            styleChip(chip, false);
 
             chip.setOnAction(e -> {
                 selectedSlot = slotTime;
@@ -226,6 +272,70 @@ public class VenueDetailView implements Runnable {
             });
 
             slotChips.getChildren().add(chip);
+            index++;
+        }
+
+        applySlotAvailability();
+        updateSlotStatus(published);
+    }
+
+    /** Honest availability line under the slots for the currently picked date. */
+    private void updateSlotStatus(java.util.List<com.sport.model.SlotModel.SlotModel> published) {
+        if (slotStatusLabel == null) {
+            return;
+        }
+        boolean venueHasAny = com.sport.controller.SlotController.SlotController.venueHasAnySlots(venueName());
+
+        if (published.isEmpty()) {
+            if (!venueHasAny) {
+                slotStatusLabel.setText("This venue hasn't published any booking hours yet. Please check back later.");
+            } else {
+                slotStatusLabel.setText("No slots published on " + selectedDate
+                        + ". Pick another date — all hours on this date are booked or unavailable.");
+            }
+            slotStatusLabel.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+        } else {
+            long open = published.stream()
+                    .filter(s -> !BookingController.isSlotBooked(venueName(), selectedDate,
+                            s.getTimeSlot() == null ? "" : s.getTimeSlot().trim()))
+                    .count();
+            if (open <= 0) {
+                slotStatusLabel.setText("All published hours on " + selectedDate + " are booked. Try another date.");
+                slotStatusLabel.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            } else {
+                slotStatusLabel.setText(open + " published hour(s) open on " + selectedDate + ".");
+                slotStatusLabel.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+            }
+        }
+        slotStatusLabel.setWrapText(true);
+    }
+
+    /**
+     * Marks any slot that is already booked for the currently selected date as
+     * disabled ("BOOKED"), so another player cannot book the same slot again.
+     */
+    private void applySlotAvailability() {
+        for (javafx.scene.Node node : slotChips.getChildren()) {
+            if (!(node instanceof ToggleButton)) {
+                continue;
+            }
+            ToggleButton chip = (ToggleButton) node;
+            Object data = chip.getUserData();
+            String slotTime = data instanceof String ? (String) data : chip.getText().split("•")[0].trim();
+
+            boolean booked = BookingController.isSlotBooked(venueName(), selectedDate, slotTime);
+
+            chip.setDisable(booked);
+            if (booked) {
+                chip.setSelected(false);
+                chip.setStyle("-fx-background-color: #21262d; -fx-text-fill: #6b7280;"
+                        + " -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14;"
+                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
+                if (slotTime.equals(selectedSlot)) {
+                    selectedSlot = null;
+                    refreshTotal();
+                }
+            }
         }
     }
 
@@ -317,6 +427,32 @@ public class VenueDetailView implements Runnable {
                 summaryLine.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
                 return;
             }
+
+            // The hour must be one the venue partner PUBLISHED, and still free.
+            boolean published = false;
+            for (com.sport.model.SlotModel.SlotModel s
+                    : com.sport.controller.SlotController.SlotController.getVenueSlotsForDate(venueName(), selectedDate)) {
+                String start = s.getTimeSlot() == null ? "" : s.getTimeSlot().trim();
+                if (start.equalsIgnoreCase(selectedSlot == null ? "" : selectedSlot.trim())) {
+                    published = true;
+                    break;
+                }
+            }
+            if (!published) {
+                summaryLine.setText("Please pick a booking hour this venue has published.");
+                summaryLine.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                buildSlotChips(venueBasePrice);
+                return;
+            }
+
+            // Double-booking guard (server-side logic): refuse an already-booked slot.
+            if (BookingController.isSlotBooked(venueName(), selectedDate, selectedSlot)) {
+                applySlotAvailability();
+                summaryLine.setText("Sorry, that slot was just booked. Please pick another slot.");
+                summaryLine.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                return;
+            }
+
             new PaymentView(venueName(), sportFor(businessId), selectedDate, selectedSlot,
                     selectedDuration, players, slotPrice * selectedDuration, "VENUE_DETAIL").run();
         });

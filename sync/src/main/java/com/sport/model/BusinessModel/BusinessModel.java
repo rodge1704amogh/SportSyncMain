@@ -159,4 +159,28 @@ public class BusinessModel {
     public void setVenueCount(int venueCount) { this.venueCount = venueCount; }
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
+
+    // Google Maps location link for the venue (optional).
+    private String locationUrl;
+    // Primary venue photo (first of the gallery), base64 data-URL.
+    private String imageData;
+    // All uploaded venue photos (base64 data-URLs).
+    private java.util.ArrayList<String> photos;
+
+    public String getLocationUrl() { return locationUrl; }
+    public void setLocationUrl(String locationUrl) { this.locationUrl = locationUrl; }
+    public String getImageData() {
+        if ((imageData == null || imageData.isEmpty()) && photos != null && !photos.isEmpty()) {
+            return photos.get(0);
+        }
+        return imageData;
+    }
+    public void setImageData(String imageData) { this.imageData = imageData; }
+    public java.util.ArrayList<String> getPhotos() { return photos; }
+    public void setPhotos(java.util.ArrayList<String> photos) {
+        this.photos = photos;
+        if (photos != null && !photos.isEmpty()) {
+            this.imageData = photos.get(0);
+        }
+    }
 }

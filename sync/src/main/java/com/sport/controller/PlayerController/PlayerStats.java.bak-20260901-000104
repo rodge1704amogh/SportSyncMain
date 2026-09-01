@@ -1,0 +1,85 @@
+package com.sport.controller.PlayerController;
+
+import com.sport.model.PlayerModel.BookingModel;
+
+import java.util.ArrayList;
+
+/**
+ * Real, computed figures for the player console. Everything here is derived
+ * from the logged-in player's actual bookings ({@link BookingController}) and
+ * tournament entries ({@link TournamentDao}) - there are no seeded point
+ * balances, fabricated "matches played" counts or bonus figures.
+ */
+public final class PlayerStats {
+
+    private PlayerStats() {
+    }
+
+    /** Bookings belonging to the currently logged-in player. */
+    public static ArrayList<BookingModel> myBookings() {
+        ArrayList<BookingModel> out = new ArrayList<>();
+        try {
+            String email = com.sport.view.Shared.AppSession.getEmail();
+            String name = com.sport.view.Shared.AppSession.getDisplayName();
+            for (BookingModel b : BookingController.getAllBookings()) {
+                if (b == null) {
+                    continue;
+                }
+                boolean emailOk = b.getPlayerEmail() != null && !b.getPlayerEmail().isBlank()
+                        && email != null && b.getPlayerEmail().equalsIgnoreCase(email.trim());
+                boolean nameOk = b.getPlayerName() != null && name != null
+                        && b.getPlayerName().equalsIgnoreCase(name.trim());
+                if (emailOk || nameOk) {
+                    out.add(b);
+                }
+            }
+        } catch (Exception e) {
+            return out;
+        }
+        return out;
+    }
+
+    /** Booked/passed sessions that count as a played game (paid + not cancelled). */
+    public static int matchesPlayed() {
+        int n = 0;
+        for (BookingModel b : myBookings()) {
+            String st = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+            if (st.contains("CANCEL")) {
+                continue;
+            }
+            if (pay.contains("PAID") || pay.contains("SUCCESS") || pay.contains("CONFIRM")) {
+                n += Math.max(1, b.getPlayerCount());
+            }
+        }
+        return n;
+    }
+
+    /**
+     * Loyalty points earned purely from real PAID booking activity:
+     * 50 pts per completed booking + 1 pt per ₹10 paid.
+     * A brand-new player with no activity honestly has 0 points.
+     */
+    public static int rewardPoints() {
+        int points = 0;
+        for (BookingModel b : myBookings()) {
+            String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+            String st = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            if (st.contains("CANCEL") || pay.contains("UNPAID") || pay.contains("PENDING") || pay.contains("FAIL")) {
+                continue;
+            }
+            points += 50;
+            points += Math.max(0, b.getAmount()) / 10;
+        }
+        return points;
+    }
+
+    /** Progress (0..1) toward the next 600-point milestone. */
+    public static double milestoneProgress() {
+        int points = rewardPoints();
+        if (points >= 600) {
+            return 1.0;
+        }
+        return points / 600.0;
+    }
+}

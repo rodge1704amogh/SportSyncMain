@@ -1,5 +1,9 @@
 package com.sport.view.CoachView;
 
+import com.sport.controller.CoachController.CoachStats;
+import com.sport.controller.SlotController.SlotController;
+import com.sport.model.SlotModel.SlotModel;
+import com.sport.view.Shared.AddSlotCard;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
@@ -7,6 +11,8 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.*;
+
+import java.util.ArrayList;
 
 public class CoachAvailabilityView extends VBox implements Runnable {
 
@@ -24,7 +30,10 @@ public class CoachAvailabilityView extends VBox implements Runnable {
 
         VBox left = new VBox(20);
         left.setPrefWidth(770);
-        left.getChildren().addAll(weekCard());
+        left.getChildren().addAll(
+                AddSlotCard.build(SlotController.COACH, AppSession.getDisplayName(), this::refreshSlots),
+                addedSlotsCard(),
+                weekCard());
 
         VBox right = new VBox(20);
         right.setPrefWidth(390);
@@ -81,105 +90,123 @@ public class CoachAvailabilityView extends VBox implements Runnable {
 
     private HBox statsRow() {
         HBox row = new HBox(16);
+        ArrayList<SlotModel> slots = CoachStats.mySlots();
         row.getChildren().addAll(
-                PremiumUI.statCard("4", "Active training days", PremiumUI.BLUE),
-                PremiumUI.statCard("22", "Coaching hours / week", PremiumUI.PURPLE),
-                PremiumUI.statCard("14", "Open slots for players", PremiumUI.GREEN),
-                PremiumUI.statCard("06–10 AM", "Peak demand window", PremiumUI.GOLD)
+                PremiumUI.statCard(String.valueOf(CoachStats.activeSlotDays()), "Active slot days", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(CoachStats.openSlotHours()), "Coaching hours offered", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(slots.size()), "Open slots for players", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(CoachStats.sessionCount()), "Sessions booked", PremiumUI.GOLD)
         );
         return row;
+    }
+
+    private String providerName() {
+        return AppSession.getDisplayName();
+    }
+
+    private void refreshSlots() {
+        new CoachAvailabilityView().run();
+    }
+
+    private VBox addedSlotsCard() {
+        VBox card = PremiumUI.card();
+
+        ArrayList<SlotModel> mine = SlotController.getSlotsForProvider(SlotController.COACH, providerName());
+
+        card.getChildren().add(PremiumUI.title("Recently published slots", 20));
+
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small("No coaching slots published yet. Use the form above to publish one - players get notified instantly.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
+
+        for (SlotModel s : mine) {
+            HBox row = new HBox(10);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setPadding(new Insets(10));
+            row.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d;"
+                    + " -fx-background-radius: 10px; -fx-border-radius: 10px;");
+
+            Label info = PremiumUI.title(
+                    (s.getSport() == null || s.getSport().trim().isEmpty() ? "Coaching" : s.getSport())
+                            + "  •  " + s.getDate() + "  •  " + s.getTimeSlot()
+                            + "  •  " + s.getDuration(), 14);
+            info.setWrapText(true);
+            HBox.setHgrow(info, Priority.ALWAYS);
+
+            Label tag = PremiumUI.badge("LIVE", "#a371f7");
+
+            row.getChildren().addAll(info, tag);
+            card.getChildren().add(row);
+        }
+        return card;
     }
 
     private VBox weekCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Weekly Training Windows", "Sessions →", () -> new CoachSessionsView().run());
+        HBox header = PremiumUI.sectionHeader("Published Slot Summary", "Sessions ->", () -> new CoachSessionsView().run());
 
-        VBox list = new VBox(12);
-        list.getChildren().addAll(
-                dayRow("MONDAY", "High demand day — both batches running", true,
-                        windowChip("06:00 – 10:00", "Morning batch", "#3fb950"),
-                        windowChip("16:00 – 20:00", "Evening batch", "#58a6ff")),
-                dayRow("TUESDAY", "Morning batch only", true,
-                        windowChip("06:00 – 10:00", "Morning batch", "#3fb950")),
-                dayRow("WEDNESDAY", "Evening batch only", true,
-                        windowChip("16:00 – 20:00", "Evening batch", "#58a6ff")),
-                dayRow("THURSDAY", "Slot requests handled case by case", false,
-                        windowChip("By appointment", "Player requests", "#d29922")),
-                dayRow("FRIDAY", "Recovery & session planning", false,
-                        windowChip("REST / RECOVERY", "No coaching", "#8b949e")),
-                dayRow("SATURDAY", "Weekend intensive — fills fastest", true,
-                        windowChip("06:00 – 12:00", "Weekend intensive", "#3fb950")),
-                dayRow("SUNDAY", "Recovery + video review slot", false,
-                        windowChip("REST / RECOVERY", "1 video review", "#8b949e"))
-        );
+        ArrayList<SlotModel> slots = CoachStats.mySlots();
+
+        if (slots.isEmpty()) {
+            Label empty = PremiumUI.small("No weekly windows published yet. Publish slots above - they are broadcast to every player instantly.");
+            empty.setWrapText(true);
+            card.getChildren().addAll(header, empty);
+            return card;
+        }
+
+        VBox list = new VBox(10);
+        java.util.LinkedHashMap<String, Integer> perDate = new java.util.LinkedHashMap<>();
+        for (SlotModel s : slots) {
+            String d = s.getDate() == null ? "Unscheduled" : s.getDate();
+            perDate.merge(d, 1, Integer::sum);
+        }
+        int i=0;
+        for (var e : perDate.entrySet()) {
+            if (i++ >= 8) break;
+            HBox row = new HBox(10);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setPadding(new Insets(12, 14, 12, 14));
+            row.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d;"
+                    + " -fx-background-radius: 10px; -fx-border-radius: 10px;");
+            Label name = PremiumUI.title(e.getKey(), 16);
+            Label type = PremiumUI.badge(e.getValue() + " SLOT(S)", "#a371f7");
+            row.getChildren().addAll(name, PremiumUI.spacer(), type);
+            list.getChildren().add(row);
+        }
 
         card.getChildren().addAll(header, list);
         return card;
     }
 
-    private VBox dayRow(String day, String note, boolean trainingDay, Region... chips) {
-        VBox row = PremiumUI.card();
-        row.setPadding(new Insets(14));
-
-        HBox top = new HBox(10);
-        top.setAlignment(Pos.CENTER_LEFT);
-
-        Label name = PremiumUI.title(day, 16);
-        String accent = trainingDay ? "#a371f7" : "#8b949e";
-
-        Label type = PremiumUI.badge(trainingDay ? "TRAINING DAY" : "LIGHT DAY", accent);
-
-        top.getChildren().addAll(name, PremiumUI.spacer(), type);
-
-        Label noteLabel = PremiumUI.small(note);
-
-        HBox chipRow = new HBox(10);
-        chipRow.getChildren().addAll(chips);
-
-        row.getChildren().addAll(top, noteLabel, chipRow);
-        return row;
-    }
-
-    private Region windowChip(String time, String label, String color) {
-        HBox chip = new HBox(8);
-        chip.setAlignment(Pos.CENTER_LEFT);
-        chip.setPadding(new Insets(10, 14, 10, 14));
-        chip.setStyle(
-                "-fx-background-color: #161b22;" +
-                "-fx-border-color: " + color + ";" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;"
-        );
-
-        Label dot = new Label("●");
-        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
-
-        VBox text = new VBox(2);
-        Label t = PremiumUI.title(time, 14);
-        Label l = PremiumUI.small(label);
-        text.getChildren().addAll(t, l);
-
-        chip.getChildren().addAll(dot, text);
-        return chip;
-    }
 
     private VBox primeTimeCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Prime Time Demand", 20);
-        Label desc = PremiumUI.small("Where player bookings cluster this month.");
+        Label title = PremiumUI.title("Bookings So Far", 20);
+        Label desc = PremiumUI.small("Live session bookings players have made with you.");
+        card.getChildren().addAll(title, desc);
 
-        card.getChildren().addAll(
-                title, desc,
-                demandRow("Monday morning", "HIGH demand", "#3fb950"),
-                demandRow("Saturday morning", "HIGH demand", "#3fb950"),
-                demandRow("Wednesday evening", "MEDIUM demand", "#d29922"),
-                demandRow("Tuesday morning", "MEDIUM demand", "#d29922")
-        );
+        int sessions = CoachStats.sessionCount();
+        int athletes = CoachStats.athleteCount();
+        int hours = CoachStats.coachingHours();
 
+        if (sessions == 0) {
+            Label empty = PremiumUI.small("No bookings yet. Publish slots and they appear here as players book.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+        } else {
+            card.getChildren().add(demandRow("Booked sessions", sessions + "", "#3fb950"));
+            card.getChildren().add(demandRow("Athletes", athletes + "", "#58a6ff"));
+            card.getChildren().add(demandRow("Coaching hours", hours + "", "#a371f7"));
+            card.getChildren().add(demandRow("Open slots", CoachStats.mySlots().size() + "", "#d29922"));
+        }
         return card;
     }
+
 
     private HBox demandRow(String window, String demand, String color) {
         HBox row = new HBox(10);
@@ -199,17 +226,24 @@ public class CoachAvailabilityView extends VBox implements Runnable {
         return row;
     }
 
+    /**
+     * Live snapshot of the coach's published availability - real counts derived
+     * from their slots and booked sessions (no made-up cancellation/peak-pricing rules).
+     */
     private VBox policyCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Booking Policy", 20);
+        Label title = PremiumUI.title("Your Availability Snapshot", 20);
 
+        long rate = CoachStats.pricePerSession();
         card.getChildren().addAll(
                 title,
-                policyRow("Slot length", "60 / 90 minutes"),
-                policyRow("Cancellation", "Free up to 12h before slot"),
-                policyRow("Batch cap", "16 athletes per session"),
-                policyRow("Peak pricing", "+10% on weekend intensive")
+                policyRow("Published slots", String.valueOf(CoachStats.mySlots().size())),
+                policyRow("Active slot days", String.valueOf(CoachStats.activeSlotDays())),
+                policyRow("Open slot hours", String.valueOf(CoachStats.openSlotHours()) + " hrs"),
+                policyRow("Your rate / session", rate > 0 ? ("₹" + rate) : "Not set"),
+                policyRow("Sports covered", CoachStats.sportsCovered().isEmpty()
+                        ? "—" : String.join(", ", CoachStats.sportsCovered()))
         );
 
         return card;

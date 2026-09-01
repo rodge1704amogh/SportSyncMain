@@ -1,3 +1,381 @@
+// package com.sport.view.Homepage;
+
+// import com.sport.controller.PlayerController.BookingController;
+// import com.sport.model.PlayerModel.BookingModel;
+// import com.sport.view.PlayerView.PlayerBookingConfirmationView;
+// import com.sport.view.Shared.AppSession;
+// import com.sport.view.Shared.AuthGuard;
+// import com.sport.view.Shared.DemoState;
+// import com.sport.controller.NotificationController.NotificationController;
+// import com.sport.dao.PaymentDao.Razorpay;
+// import javafx.application.Platform;
+
+// import com.sport.view.Shared.PremiumUI;
+// import javafx.geometry.Insets;
+// import javafx.geometry.Pos;
+// import javafx.scene.Scene;
+// import javafx.scene.control.Button;
+// import javafx.scene.control.Label;
+// import javafx.scene.control.TextField;
+// import javafx.scene.control.ToggleButton;
+// import javafx.scene.control.ToggleGroup;
+// import javafx.scene.layout.BorderPane;
+// import javafx.scene.layout.FlowPane;
+// import javafx.scene.layout.HBox;
+// import javafx.scene.layout.VBox;
+
+// public class PaymentView implements Runnable {
+
+//     private static final String ACCENT = "#58a6ff";
+//     private static final String[] METHODS = {"UPI", "Card", "Wallet"};
+
+//     private final String existingBookingId;
+//     private final String venueName;
+//     private final String sport;
+//     private final String bookingDate;
+//     private final String timeSlot;
+//     private final int durationHours;
+//     private final int playerCount;
+//     private final int amount;
+//     private final String source;
+//     private boolean gateOpen = false;
+
+//     private String selectedMethod = "UPI";
+
+//     public PaymentView() {
+//         this(null, "Turf Arena Baner", "Football", "Sat, 29 Aug 2026", "7:00 PM - 8:00 PM", 1, 10, 1125, "DEFAULT");
+//     }
+
+//     public PaymentView(BookingModel booking) {
+//         this(
+//                 booking.getBookingId(),
+//                 booking.getVenueName(),
+//                 booking.getSport(),
+//                 booking.getBookingDate(),
+//                 booking.getTimeSlot(),
+//                 booking.getDurationHours(),
+//                 booking.getPlayerCount(),
+//                 booking.getAmount(),
+//                 "EXISTING_BOOKING"
+//         );
+//     }
+
+//     public PaymentView(String venueName, String sport, String bookingDate, String timeSlot,
+//                        int durationHours, int playerCount, int amount, String source) {
+//         this(null, venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount, source);
+//     }
+
+//     private PaymentView(String existingBookingId, String venueName, String sport, String bookingDate,
+//                         String timeSlot, int durationHours, int playerCount, int amount, String source) {
+//         this.existingBookingId = existingBookingId;
+//         this.venueName = venueName;
+//         this.sport = sport;
+//         this.bookingDate = bookingDate;
+//         this.timeSlot = timeSlot;
+//         this.durationHours = durationHours;
+//         this.playerCount = playerCount;
+//         this.amount = amount;
+//         this.source = source;
+//     }
+
+//     @Override
+//     public void run() {
+//         if (!AuthGuard.requirePlayerAccess()) {
+//             return;
+//         }
+
+//         VBox page = new VBox(24);
+//         page.setPadding(new Insets(28, 40, 40, 40));
+//         page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+
+//         HBox header = new HBox(12);
+//         header.setAlignment(Pos.CENTER_LEFT);
+
+//         Button back = PremiumUI.ghostButton("← Back to My Bookings");
+//         back.setOnAction(e -> new BookingsView().run());
+
+//         header.getChildren().addAll(back, PremiumUI.spacer(),
+//                 PremiumUI.badge("SECURE CHECKOUT", PremiumUI.GREEN));
+//         page.getChildren().add(header);
+
+//         HBox body = new HBox(22);
+//         body.setAlignment(Pos.TOP_LEFT);
+
+//         VBox left = new VBox(20);
+//         left.setPrefWidth(770);
+//         left.getChildren().addAll(methodCard());
+
+//         VBox right = new VBox(20);
+//         right.setPrefWidth(390);
+//         right.getChildren().addAll(summaryCard(), trustCard());
+
+//         body.getChildren().addAll(left, right);
+//         page.getChildren().add(body);
+
+//         BorderPane root = new BorderPane();
+//         root.setTop(Navbar.getNavbar());
+//         root.setCenter(PremiumUI.scroll(page));
+//         root.setBottom(Footer.getFooter());
+
+//         Homepage.mystage.setScene(new Scene(root, 1280, 800));
+//         Homepage.mystage.setTitle("SportSync - Secure Checkout");
+//     }
+
+//     private VBox methodCard() {
+//         VBox card = PremiumUI.card();
+//         card.setPadding(new Insets(22));
+
+//         card.getChildren().add(PremiumUI.title("Payment method", 20));
+//         card.getChildren().add(PremiumUI.small("Tap a method — demo gateway, no real money is charged."));
+
+//         FlowPane chips = new FlowPane(8, 8);
+//         ToggleGroup group = new ToggleGroup();
+
+//         for (int i = 0; i < METHODS.length; i++) {
+//             String method = METHODS[i];
+//             ToggleButton chip = new ToggleButton(method);
+//             chip.setToggleGroup(group);
+//             styleChip(chip, i == 0);
+//             if (i == 0) {
+//                 group.selectToggle(chip);
+//             }
+//             chip.setOnAction(e -> {
+//                 selectedMethod = method;
+//                 for (javafx.scene.Node node : chips.getChildren()) {
+//                     if (node instanceof ToggleButton) {
+//                         styleChip((ToggleButton) node, node == chip);
+//                     }
+//                 }
+//             });
+//             chips.getChildren().add(chip);
+//         }
+
+//         card.getChildren().add(chips);
+
+//         TextField upiField = field("demo@upi");
+//         TextField cardNameField = field("Aarav Sharma");
+//         TextField cardNumberField = field("4242 4242 4242 4242");
+
+//         card.getChildren().add(PremiumUI.small("UPI ID"));
+//         card.getChildren().add(upiField);
+//         card.getChildren().add(PremiumUI.small("Cardholder name"));
+//         card.getChildren().add(cardNameField);
+//         card.getChildren().add(PremiumUI.small("Card number"));
+//         card.getChildren().add(cardNumberField);
+
+//         Label message = PremiumUI.small("");
+
+//         Label bigTotal = PremiumUI.title("₹" + amount, 34);
+//         bigTotal.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+//         card.getChildren().addAll(bigTotal, PremiumUI.small("Total payable • " + venueName));
+
+//         Button pay = PremiumUI.primaryButton("Pay ₹" + amount + " • Confirm Booking");
+//         pay.setMaxWidth(Double.MAX_VALUE);
+//         pay.setOnAction(e -> {
+//             message.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+//             message.setText("");
+
+//             if ("UPI".equals(selectedMethod) && upiField.getText().trim().isEmpty()) {
+//                 message.setText("Please enter your UPI ID.");
+//                 return;
+//             }
+
+//             if ("Card".equals(selectedMethod)
+//                     && (cardNameField.getText().trim().isEmpty() || cardNumberField.getText().trim().length() < 8)) {
+//                 message.setText("Please enter valid card details.");
+//                 return;
+//             }
+
+//             if (!gateOpen) {
+//                 razorpayGate(pay, message);
+//                 return;
+//             }
+//             gateOpen = false;
+
+//             DemoState.paymentDone = true;
+
+//             BookingModel booking;
+//             if (existingBookingId != null) {
+//                 booking = BookingController.markBookingPaid(existingBookingId);
+//                 if (booking == null) {
+//                     booking = BookingController.createBooking(AppSession.getDisplayName(), AppSession.getEmail(), venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount);
+//                 }
+//             } else {
+//                 booking = BookingController.createBooking(AppSession.getDisplayName(), AppSession.getEmail(), venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount);
+//             }
+
+//             NotificationController.sendBookingPass(booking);
+//             new PlayerBookingConfirmationView(booking).run();
+//         });
+
+//         card.getChildren().addAll(pay, message);
+//         return card;
+//     }
+
+//     private TextField field(String text) {
+//         TextField input = new TextField(text);
+//         input.setPrefWidth(420);
+//         input.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+//                 + " -fx-border-color: #30363d; -fx-border-radius: 8; -fx-background-radius: 8;"
+//                 + " -fx-padding: 9 12 9 12; -fx-prompt-text-fill: #8b949e; -fx-font-size: 13px;");
+//         return input;
+//     }
+
+//     private VBox summaryCard() {
+//         VBox card = PremiumUI.card();
+
+//         Label title = PremiumUI.title("Booking summary", 20);
+
+//         card.getChildren().addAll(
+//                 title,
+//                 row("Venue", venueName),
+//                 row("Sport", sport),
+//                 row("Date", bookingDate),
+//                 row("Slot", timeSlot),
+//                 row("Duration", durationHours + " hour(s)"),
+//                 row("Players", String.valueOf(playerCount)),
+//                 totalRow("Total payable", "₹" + amount)
+//         );
+
+//         return card;
+//     }
+
+//     private HBox row(String key, String value) {
+//         HBox line = new HBox(10);
+//         line.setAlignment(Pos.CENTER_LEFT);
+
+//         Label k = PremiumUI.small(key);
+//         Label v = PremiumUI.title(value, 14);
+//         v.setWrapText(true);
+
+//         line.getChildren().addAll(k, PremiumUI.spacer(), v);
+//         return line;
+//     }
+
+//     private HBox totalRow(String key, String value) {
+//         HBox line = row(key, value);
+//         Label v = (Label) line.getChildren().get(2);
+//         v.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 18px; -fx-font-weight: bold;");
+//         return line;
+//     }
+
+//     private VBox trustCard() {
+//         VBox card = PremiumUI.card();
+
+//         Label title = PremiumUI.title("Why it's safe", 20);
+
+//         card.getChildren().addAll(
+//                 title,
+//                 trustRow("Instant confirmation & digital pass", PremiumUI.GREEN),
+//                 trustRow("Slot locked the moment you pay", ACCENT),
+//                 trustRow("Full refund on venue-side cancellation", "#d29922")
+//         );
+
+//         return card;
+//     }
+
+//     private HBox trustRow(String text, String color) {
+//         HBox line = new HBox(10);
+//         line.setAlignment(Pos.CENTER_LEFT);
+//         line.setPadding(new Insets(10));
+//         line.setStyle(
+//                 "-fx-background-color: #161b22;" +
+//                 "-fx-border-color: #30363d;" +
+//                 "-fx-background-radius: 10px;" +
+//                 "-fx-border-radius: 10px;"
+//         );
+
+//         Label dot = new Label("●");
+//         dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
+//         Label t = PremiumUI.small(text);
+//         t.setWrapText(true);
+
+//         line.getChildren().addAll(dot, t);
+//         return line;
+//     }
+
+//     private void razorpayGate(Button pay, Label message) {
+//         if (!Razorpay.isConfigured()) {
+//             gateOpen = true;
+//             pay.fire();
+//             return;
+//         }
+
+//         if (Razorpay.hasLink()) {
+//             razorpayVerify(pay, message);
+//             return;
+//         }
+
+//         pay.setDisable(true);
+//         message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+//         message.setText("Opening Razorpay secure checkout in your browser...");
+//         new Thread(() -> {
+//             String url = null;
+//             try {
+//                 url = Razorpay.createPaymentLink(amount, "SportSync booking - " + venueName);
+//             } catch (Exception e) {
+//                 System.out.println("Razorpay link creation failed: " + e.getMessage());
+//             }
+//             final String link = url;
+//             Platform.runLater(() -> {
+//                 pay.setDisable(false);
+//                 if (link == null) {
+//                     message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+//                     message.setText("Gateway unreachable - using demo checkout");
+//                     gateOpen = true;
+//                     pay.fire();
+//                     return;
+//                 }
+//                 try {
+//                     java.awt.Desktop.getDesktop().browse(new java.net.URI(link));
+//                 } catch (Exception ex) {
+//                     ex.printStackTrace();
+//                     message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+//                     message.setText("Browser failed - open this link to pay: " + link);
+//                 }
+//                 pay.setText("Verify Payment - Confirm Booking");
+//                 message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+//                 message.setText("Complete the payment in your browser, then come back and tap Verify");
+//             });
+//         }).start();
+//     }
+
+//     private void razorpayVerify(Button pay, Label message) {
+//         pay.setDisable(true);
+//         message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+//         message.setText("Verifying payment status...");
+//         new Thread(() -> {
+//             boolean paid = false;
+//             for (int i = 0; i < 10 && !paid; i++) {
+//                 try {
+//                     Thread.sleep(3000);
+//                 } catch (InterruptedException ignored) {
+//                 }
+//                 paid = Razorpay.isPaid();
+//             }
+//             final boolean ok = paid;
+//             Platform.runLater(() -> {
+//                 pay.setDisable(false);
+//                 if (!ok) {
+//                     message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+//                     message.setText("Payment not detected yet - finish in browser, then tap Verify again");
+//                     return;
+//                 }
+//                 message.setText("");
+//                 gateOpen = true;
+//                 pay.fire();
+//             });
+//         }).start();
+//     }
+
+//     private void styleChip(ToggleButton chip, boolean selected) {
+//         chip.setStyle(selected
+//                 ? "-fx-background-color: #1f6feb; -fx-text-fill: white; -fx-background-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-font-weight: bold;"
+//                 : "-fx-background-color: #161b22; -fx-text-fill: #c9d1d9; -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
+//     }
+// }
+
+
 package com.sport.view.Homepage;
 
 import com.sport.controller.PlayerController.BookingController;
@@ -8,9 +386,9 @@ import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.DemoState;
 import com.sport.controller.NotificationController.NotificationController;
 import com.sport.dao.PaymentDao.Razorpay;
-import javafx.application.Platform;
 
 import com.sport.view.Shared.PremiumUI;
+
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -38,12 +416,21 @@ public class PaymentView implements Runnable {
     private final int playerCount;
     private final int amount;
     private final String source;
-    private boolean gateOpen = false;
 
     private String selectedMethod = "UPI";
 
     public PaymentView() {
-        this(null, "Turf Arena Baner", "Football", "Sat, 29 Aug 2026", "7:00 PM - 8:00 PM", 1, 10, 1125, "DEFAULT");
+        this(
+                null,
+                "Turf Arena Baner",
+                "Football",
+                "Sat, 29 Aug 2026",
+                "7:00 PM - 8:00 PM",
+                1,
+                10,
+                1125,
+                "DEFAULT"
+        );
     }
 
     public PaymentView(BookingModel booking) {
@@ -60,13 +447,40 @@ public class PaymentView implements Runnable {
         );
     }
 
-    public PaymentView(String venueName, String sport, String bookingDate, String timeSlot,
-                       int durationHours, int playerCount, int amount, String source) {
-        this(null, venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount, source);
+    public PaymentView(
+            String venueName,
+            String sport,
+            String bookingDate,
+            String timeSlot,
+            int durationHours,
+            int playerCount,
+            int amount,
+            String source
+    ) {
+        this(
+                null,
+                venueName,
+                sport,
+                bookingDate,
+                timeSlot,
+                durationHours,
+                playerCount,
+                amount,
+                source
+        );
     }
 
-    private PaymentView(String existingBookingId, String venueName, String sport, String bookingDate,
-                        String timeSlot, int durationHours, int playerCount, int amount, String source) {
+    private PaymentView(
+            String existingBookingId,
+            String venueName,
+            String sport,
+            String bookingDate,
+            String timeSlot,
+            int durationHours,
+            int playerCount,
+            int amount,
+            String source
+    ) {
         this.existingBookingId = existingBookingId;
         this.venueName = venueName;
         this.sport = sport;
@@ -80,151 +494,417 @@ public class PaymentView implements Runnable {
 
     @Override
     public void run() {
+
         if (!AuthGuard.requirePlayerAccess()) {
             return;
         }
 
         VBox page = new VBox(24);
-        page.setPadding(new Insets(28, 40, 40, 40));
-        page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+
+        page.setPadding(
+                new Insets(28, 40, 40, 40)
+        );
+
+        page.setStyle(
+                "-fx-background-color: " + PremiumUI.BG + ";"
+        );
+
+        // ---------------------------------------------------------
+        // HEADER
+        // ---------------------------------------------------------
 
         HBox header = new HBox(12);
-        header.setAlignment(Pos.CENTER_LEFT);
 
-        Button back = PremiumUI.ghostButton("← Back to My Bookings");
-        back.setOnAction(e -> new BookingsView().run());
+        header.setAlignment(
+                Pos.CENTER_LEFT
+        );
 
-        header.getChildren().addAll(back, PremiumUI.spacer(),
-                PremiumUI.badge("SECURE CHECKOUT", PremiumUI.GREEN));
-        page.getChildren().add(header);
+        Button back =
+                PremiumUI.ghostButton(
+                        "← Back to My Bookings"
+                );
+
+        back.setOnAction(
+                e -> new BookingsView().run()
+        );
+
+        header.getChildren().addAll(
+                back,
+                PremiumUI.spacer(),
+                PremiumUI.badge(
+                        "SECURE CHECKOUT",
+                        PremiumUI.GREEN
+                )
+        );
+
+        page.getChildren().add(
+                header
+        );
+
+        // ---------------------------------------------------------
+        // BODY
+        // ---------------------------------------------------------
 
         HBox body = new HBox(22);
-        body.setAlignment(Pos.TOP_LEFT);
+
+        body.setAlignment(
+                Pos.TOP_LEFT
+        );
 
         VBox left = new VBox(20);
+
         left.setPrefWidth(770);
-        left.getChildren().addAll(methodCard());
+
+        left.getChildren().add(
+                methodCard()
+        );
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
-        right.getChildren().addAll(summaryCard(), trustCard());
 
-        body.getChildren().addAll(left, right);
-        page.getChildren().add(body);
+        right.setPrefWidth(390);
+
+        right.getChildren().addAll(
+                summaryCard(),
+                trustCard()
+        );
+
+        body.getChildren().addAll(
+                left,
+                right
+        );
+
+        page.getChildren().add(
+                body
+        );
+
+        // ---------------------------------------------------------
+        // ROOT
+        // ---------------------------------------------------------
 
         BorderPane root = new BorderPane();
-        root.setTop(Navbar.getNavbar());
-        root.setCenter(PremiumUI.scroll(page));
-        root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
-        Homepage.mystage.setTitle("SportSync - Secure Checkout");
+        root.setTop(
+                Navbar.getNavbar()
+        );
+
+        root.setCenter(
+                PremiumUI.scroll(page)
+        );
+
+        root.setBottom(
+                Footer.getFooter()
+        );
+
+        Homepage.mystage.setScene(
+                new Scene(root, 1280, 800)
+        );
+
+        Homepage.mystage.setTitle(
+                "SportSync - Secure Checkout"
+        );
     }
 
+    // =============================================================
+    // PAYMENT METHOD CARD
+    // =============================================================
+
     private VBox methodCard() {
+
         VBox card = PremiumUI.card();
-        card.setPadding(new Insets(22));
 
-        card.getChildren().add(PremiumUI.title("Payment method", 20));
-        card.getChildren().add(PremiumUI.small("Tap a method — demo gateway, no real money is charged."));
+        card.setPadding(
+                new Insets(22)
+        );
 
-        FlowPane chips = new FlowPane(8, 8);
-        ToggleGroup group = new ToggleGroup();
+        card.getChildren().add(
+                PremiumUI.title(
+                        "Payment method",
+                        20
+                )
+        );
+
+        card.getChildren().add(
+                PremiumUI.small(
+                        "Tap a method — demo gateway, no real money is charged."
+                )
+        );
+
+        FlowPane chips =
+                new FlowPane(8, 8);
+
+        ToggleGroup group =
+                new ToggleGroup();
 
         for (int i = 0; i < METHODS.length; i++) {
-            String method = METHODS[i];
-            ToggleButton chip = new ToggleButton(method);
-            chip.setToggleGroup(group);
-            styleChip(chip, i == 0);
+
+            String method =
+                    METHODS[i];
+
+            ToggleButton chip =
+                    new ToggleButton(method);
+
+            chip.setToggleGroup(
+                    group
+            );
+
+            styleChip(
+                    chip,
+                    i == 0
+            );
+
             if (i == 0) {
-                group.selectToggle(chip);
+                group.selectToggle(
+                        chip
+                );
             }
-            chip.setOnAction(e -> {
-                selectedMethod = method;
-                for (javafx.scene.Node node : chips.getChildren()) {
-                    if (node instanceof ToggleButton) {
-                        styleChip((ToggleButton) node, node == chip);
+
+            chip.setOnAction(
+                    e -> {
+
+                        selectedMethod =
+                                method;
+
+                        for (
+                                javafx.scene.Node node
+                                : chips.getChildren()
+                        ) {
+
+                            if (
+                                    node
+                                    instanceof ToggleButton
+                            ) {
+
+                                styleChip(
+                                        (ToggleButton) node,
+                                        node == chip
+                                );
+                            }
+                        }
                     }
-                }
-            });
-            chips.getChildren().add(chip);
+            );
+
+            chips.getChildren().add(
+                    chip
+            );
         }
 
-        card.getChildren().add(chips);
+        card.getChildren().add(
+                chips
+        );
 
-        TextField upiField = field("demo@upi");
-        TextField cardNameField = field("Aarav Sharma");
-        TextField cardNumberField = field("4242 4242 4242 4242");
+        // ---------------------------------------------------------
+        // PAYMENT FIELDS
+        // ---------------------------------------------------------
 
-        card.getChildren().add(PremiumUI.small("UPI ID"));
-        card.getChildren().add(upiField);
-        card.getChildren().add(PremiumUI.small("Cardholder name"));
-        card.getChildren().add(cardNameField);
-        card.getChildren().add(PremiumUI.small("Card number"));
-        card.getChildren().add(cardNumberField);
+        TextField upiField =
+                field("demo@upi");
 
-        Label message = PremiumUI.small("");
+        TextField cardNameField =
+                field("Aarav Sharma");
 
-        Label bigTotal = PremiumUI.title("₹" + amount, 34);
-        bigTotal.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
-        card.getChildren().addAll(bigTotal, PremiumUI.small("Total payable • " + venueName));
+        TextField cardNumberField =
+                field("4242 4242 4242 4242");
 
-        Button pay = PremiumUI.primaryButton("Pay ₹" + amount + " • Confirm Booking");
-        pay.setMaxWidth(Double.MAX_VALUE);
-        pay.setOnAction(e -> {
-            message.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
-            message.setText("");
+        card.getChildren().add(
+                PremiumUI.small("UPI ID")
+        );
 
-            if ("UPI".equals(selectedMethod) && upiField.getText().trim().isEmpty()) {
-                message.setText("Please enter your UPI ID.");
-                return;
-            }
+        card.getChildren().add(
+                upiField
+        );
 
-            if ("Card".equals(selectedMethod)
-                    && (cardNameField.getText().trim().isEmpty() || cardNumberField.getText().trim().length() < 8)) {
-                message.setText("Please enter valid card details.");
-                return;
-            }
+        card.getChildren().add(
+                PremiumUI.small("Cardholder name")
+        );
 
-            if (!gateOpen) {
-                razorpayGate(pay, message);
-                return;
-            }
-            gateOpen = false;
+        card.getChildren().add(
+                cardNameField
+        );
 
-            DemoState.paymentDone = true;
+        card.getChildren().add(
+                PremiumUI.small("Card number")
+        );
 
-            BookingModel booking;
-            if (existingBookingId != null) {
-                booking = BookingController.markBookingPaid(existingBookingId);
-                if (booking == null) {
-                    booking = BookingController.createBooking(AppSession.getDisplayName(), AppSession.getEmail(), venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount);
+        card.getChildren().add(
+                cardNumberField
+        );
+
+        // ---------------------------------------------------------
+        // TOTAL
+        // ---------------------------------------------------------
+
+        Label message =
+                PremiumUI.small("");
+
+        Label bigTotal =
+                PremiumUI.title(
+                        "₹" + amount,
+                        34
+                );
+
+        bigTotal.setStyle(
+                "-fx-text-fill: "
+                        + PremiumUI.GREEN
+                        + ";"
+        );
+
+        card.getChildren().addAll(
+                bigTotal,
+                PremiumUI.small(
+                        "Total payable • "
+                                + venueName
+                )
+        );
+
+        // ---------------------------------------------------------
+        // PAY BUTTON
+        // ---------------------------------------------------------
+
+        Button pay =
+                PremiumUI.primaryButton(
+                        "Pay ₹"
+                                + amount
+                                + " • Confirm Booking"
+                );
+
+        pay.setMaxWidth(
+                Double.MAX_VALUE
+        );
+
+        pay.setOnAction(
+                e -> {
+
+                    message.setStyle(
+                            "-fx-text-fill: #f85149;"
+                                    + " -fx-font-size: 12px;"
+                    );
+
+                    message.setText("");
+
+                    // UPI validation
+                    if (
+                            "UPI".equals(selectedMethod)
+                                    && upiField.getText()
+                                    .trim()
+                                    .isEmpty()
+                    ) {
+
+                        message.setText(
+                                "Please enter your UPI ID."
+                        );
+
+                        return;
+                    }
+
+                    // CARD validation
+                    if (
+                            "Card".equals(selectedMethod)
+                                    && (
+                                    cardNameField
+                                            .getText()
+                                            .trim()
+                                            .isEmpty()
+                                            ||
+                                    cardNumberField
+                                            .getText()
+                                            .trim()
+                                            .length() < 8
+                    )
+                    ) {
+
+                        message.setText(
+                                "Please enter valid card details."
+                        );
+
+                        return;
+                    }
+
+                    /*
+                     * =================================================
+                     * RAZORPAY PAGE
+                     * =================================================
+                     *
+                     * Instead of directly creating a payment link here,
+                     * open your Razorpay JavaFX page.
+                     */
+
+                    Razorpay razorpay =
+                            new Razorpay(
+                                    amount,
+                                    venueName,
+                                    sport,
+                                    bookingDate,
+                                    timeSlot,
+                                    durationHours,
+                                    playerCount,
+                                    existingBookingId
+                            );
+
+                    Homepage.mystage.setScene(
+                            new Scene(
+                                    razorpay.getView(),
+                                    1280,
+                                    800
+                            )
+                    );
+
+                    Homepage.mystage.setTitle(
+                            "SportSync - Razorpay Payment"
+                    );
                 }
-            } else {
-                booking = BookingController.createBooking(AppSession.getDisplayName(), AppSession.getEmail(), venueName, sport, bookingDate, timeSlot, durationHours, playerCount, amount);
-            }
+        );
 
-            NotificationController.sendBookingPass(booking);
-            new PlayerBookingConfirmationView(booking).run();
-        });
+        card.getChildren().addAll(
+                pay,
+                message
+        );
 
-        card.getChildren().addAll(pay, message);
         return card;
     }
 
-    private TextField field(String text) {
-        TextField input = new TextField(text);
-        input.setPrefWidth(420);
-        input.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
-                + " -fx-border-color: #30363d; -fx-border-radius: 8; -fx-background-radius: 8;"
-                + " -fx-padding: 9 12 9 12; -fx-prompt-text-fill: #8b949e; -fx-font-size: 13px;");
+    // =============================================================
+    // TEXT FIELD
+    // =============================================================
+
+    private TextField field(
+            String text
+    ) {
+
+        TextField input =
+                new TextField(text);
+
+        input.setPrefWidth(
+                420
+        );
+
+        input.setStyle(
+                "-fx-background-color: #161b22;"
+                        + " -fx-text-fill: #c9d1d9;"
+                        + " -fx-border-color: #30363d;"
+                        + " -fx-border-radius: 8;"
+                        + " -fx-background-radius: 8;"
+                        + " -fx-padding: 9 12 9 12;"
+                        + " -fx-prompt-text-fill: #8b949e;"
+                        + " -fx-font-size: 13px;"
+        );
+
         return input;
     }
 
-    private VBox summaryCard() {
-        VBox card = PremiumUI.card();
+    // =============================================================
+    // BOOKING SUMMARY
+    // =============================================================
 
-        Label title = PremiumUI.title("Booking summary", 20);
+    private VBox summaryCard() {
+
+        VBox card =
+                PremiumUI.card();
+
+        Label title =
+                PremiumUI.title(
+                        "Booking summary",
+                        20
+                );
 
         card.getChildren().addAll(
                 title,
@@ -232,145 +912,204 @@ public class PaymentView implements Runnable {
                 row("Sport", sport),
                 row("Date", bookingDate),
                 row("Slot", timeSlot),
-                row("Duration", durationHours + " hour(s)"),
-                row("Players", String.valueOf(playerCount)),
-                totalRow("Total payable", "₹" + amount)
+                row(
+                        "Duration",
+                        durationHours + " hour(s)"
+                ),
+                row(
+                        "Players",
+                        String.valueOf(playerCount)
+                ),
+                totalRow(
+                        "Total payable",
+                        "₹" + amount
+                )
         );
 
         return card;
     }
 
-    private HBox row(String key, String value) {
-        HBox line = new HBox(10);
-        line.setAlignment(Pos.CENTER_LEFT);
+    // =============================================================
+    // NORMAL ROW
+    // =============================================================
 
-        Label k = PremiumUI.small(key);
-        Label v = PremiumUI.title(value, 14);
-        v.setWrapText(true);
+    private HBox row(
+            String key,
+            String value
+    ) {
 
-        line.getChildren().addAll(k, PremiumUI.spacer(), v);
+        HBox line =
+                new HBox(10);
+
+        line.setAlignment(
+                Pos.CENTER_LEFT
+        );
+
+        Label k =
+                PremiumUI.small(key);
+
+        Label v =
+                PremiumUI.title(
+                        value,
+                        14
+                );
+
+        v.setWrapText(
+                true
+        );
+
+        line.getChildren().addAll(
+                k,
+                PremiumUI.spacer(),
+                v
+        );
+
         return line;
     }
 
-    private HBox totalRow(String key, String value) {
-        HBox line = row(key, value);
-        Label v = (Label) line.getChildren().get(2);
-        v.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 18px; -fx-font-weight: bold;");
+    // =============================================================
+    // TOTAL ROW
+    // =============================================================
+
+    private HBox totalRow(
+            String key,
+            String value
+    ) {
+
+        HBox line =
+                row(key, value);
+
+        Label v =
+                (Label) line
+                        .getChildren()
+                        .get(2);
+
+        v.setStyle(
+                "-fx-text-fill: "
+                        + PremiumUI.GREEN
+                        + ";"
+                        + " -fx-font-size: 18px;"
+                        + " -fx-font-weight: bold;"
+        );
+
         return line;
     }
+
+    // =============================================================
+    // TRUST CARD
+    // =============================================================
 
     private VBox trustCard() {
-        VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Why it's safe", 20);
+        VBox card =
+                PremiumUI.card();
+
+        Label title =
+                PremiumUI.title(
+                        "Why it's safe",
+                        20
+                );
 
         card.getChildren().addAll(
                 title,
-                trustRow("Instant confirmation & digital pass", PremiumUI.GREEN),
-                trustRow("Slot locked the moment you pay", ACCENT),
-                trustRow("Full refund on venue-side cancellation", "#d29922")
+
+                trustRow(
+                        "Instant confirmation & digital pass",
+                        PremiumUI.GREEN
+                ),
+
+                trustRow(
+                        "Slot locked the moment you pay",
+                        ACCENT
+                ),
+
+                trustRow(
+                        "Full refund on venue-side cancellation",
+                        "#d29922"
+                )
         );
 
         return card;
     }
 
-    private HBox trustRow(String text, String color) {
-        HBox line = new HBox(10);
-        line.setAlignment(Pos.CENTER_LEFT);
-        line.setPadding(new Insets(10));
-        line.setStyle(
-                "-fx-background-color: #161b22;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;"
+    // =============================================================
+    // TRUST ROW
+    // =============================================================
+
+    private HBox trustRow(
+            String text,
+            String color
+    ) {
+
+        HBox line =
+                new HBox(10);
+
+        line.setAlignment(
+                Pos.CENTER_LEFT
         );
 
-        Label dot = new Label("●");
-        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
-        Label t = PremiumUI.small(text);
-        t.setWrapText(true);
+        line.setPadding(
+                new Insets(10)
+        );
 
-        line.getChildren().addAll(dot, t);
+        line.setStyle(
+                "-fx-background-color: #161b22;"
+                        + "-fx-border-color: #30363d;"
+                        + "-fx-background-radius: 10px;"
+                        + "-fx-border-radius: 10px;"
+        );
+
+        Label dot =
+                new Label("●");
+
+        dot.setStyle(
+                "-fx-text-fill: "
+                        + color
+                        + ";"
+                        + " -fx-font-size: 13px;"
+        );
+
+        Label t =
+                PremiumUI.small(text);
+
+        t.setWrapText(
+                true
+        );
+
+        line.getChildren().addAll(
+                dot,
+                t
+        );
+
         return line;
     }
 
-    private void razorpayGate(Button pay, Label message) {
-        if (!Razorpay.isConfigured()) {
-            gateOpen = true;
-            pay.fire();
-            return;
-        }
+    // =============================================================
+    // PAYMENT METHOD CHIP STYLE
+    // =============================================================
 
-        if (Razorpay.hasLink()) {
-            razorpayVerify(pay, message);
-            return;
-        }
+    private void styleChip(
+            ToggleButton chip,
+            boolean selected
+    ) {
 
-        pay.setDisable(true);
-        message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
-        message.setText("Opening Razorpay secure checkout in your browser...");
-        new Thread(() -> {
-            String url = null;
-            try {
-                url = Razorpay.createPaymentLink(amount, "SportSync booking - " + venueName);
-            } catch (Exception e) {
-                System.out.println("Razorpay link creation failed: " + e.getMessage());
-            }
-            final String link = url;
-            Platform.runLater(() -> {
-                pay.setDisable(false);
-                if (link == null) {
-                    message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
-                    message.setText("Gateway unreachable - using demo checkout");
-                    gateOpen = true;
-                    pay.fire();
-                    return;
-                }
-                try {
-                    java.awt.Desktop.getDesktop().browse(new java.net.URI(link));
-                } catch (Exception ex) {
-                    ex.printStackTrace();
-                    message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
-                    message.setText("Browser failed - open this link to pay: " + link);
-                }
-                pay.setText("Verify Payment - Confirm Booking");
-                message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
-                message.setText("Complete the payment in your browser, then come back and tap Verify");
-            });
-        }).start();
-    }
+        chip.setStyle(
+                selected
 
-    private void razorpayVerify(Button pay, Label message) {
-        pay.setDisable(true);
-        message.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
-        message.setText("Verifying payment status...");
-        new Thread(() -> {
-            boolean paid = false;
-            for (int i = 0; i < 10 && !paid; i++) {
-                try {
-                    Thread.sleep(3000);
-                } catch (InterruptedException ignored) {
-                }
-                paid = Razorpay.isPaid();
-            }
-            final boolean ok = paid;
-            Platform.runLater(() -> {
-                pay.setDisable(false);
-                if (!ok) {
-                    message.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
-                    message.setText("Payment not detected yet - finish in browser, then tap Verify again");
-                    return;
-                }
-                message.setText("");
-                gateOpen = true;
-                pay.fire();
-            });
-        }).start();
-    }
+                        ? "-fx-background-color: #1f6feb;"
+                        + " -fx-text-fill: white;"
+                        + " -fx-background-radius: 14;"
+                        + " -fx-padding: 8 16 8 16;"
+                        + " -fx-font-size: 12px;"
+                        + " -fx-font-weight: bold;"
 
-    private void styleChip(ToggleButton chip, boolean selected) {
-        chip.setStyle(selected
-                ? "-fx-background-color: #1f6feb; -fx-text-fill: white; -fx-background-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-font-weight: bold;"
-                : "-fx-background-color: #161b22; -fx-text-fill: #c9d1d9; -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
+                        : "-fx-background-color: #161b22;"
+                        + " -fx-text-fill: #c9d1d9;"
+                        + " -fx-border-color: #30363d;"
+                        + " -fx-background-radius: 14;"
+                        + " -fx-border-radius: 14;"
+                        + " -fx-padding: 8 16 8 16;"
+                        + " -fx-font-size: 12px;"
+        );
     }
 }

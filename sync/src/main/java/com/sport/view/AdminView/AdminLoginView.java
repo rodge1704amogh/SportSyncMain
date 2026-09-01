@@ -49,9 +49,9 @@ public class AdminLoginView implements Runnable {
 
         HBox stats = new HBox(14);
         stats.getChildren().addAll(
-                stat("1,420", "Players"),
-                stat("120", "Coaches"),
-                stat("₹48L", "GMV")
+                stat(String.valueOf(com.sport.controller.StatsController.PlatformStats.playerCount()), "Players"),
+                stat(com.sport.controller.StatsController.PlatformStats.coachesLabel(), "Coaches"),
+                stat(com.sport.controller.StatsController.PlatformStats.revenueLabel(), "GMV")
         );
         left.getChildren().add(stats);
 
@@ -64,7 +64,7 @@ public class AdminLoginView implements Runnable {
         Label subtitle = new Label("Authenticate to access platform operations.");
         subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
 
-        TextField txtUser = input("Username", "admin1");
+        TextField txtUser = input("Username", "admin@sportsync.com");
         PasswordField txtPass = password("Password", "password123");
         Label msg = new Label();
         msg.setWrapText(true);
@@ -106,10 +106,7 @@ public class AdminLoginView implements Runnable {
                 VBox wrap = new VBox(strip, console);
                 VBox.setVgrow(console, Priority.ALWAYS);
                 Scene adminScene = new Scene(wrap, 1280, 800);
-                try {
-                    adminScene.getStylesheets().add(getClass().getResource("/css/dark-tables.css").toExternalForm());
-                } catch (Exception ignored) {
-                }
+                // Pure-Java dark theming (DarkTable / inline styles) - no stylesheets.
                 Homepage.mystage.setScene(adminScene);
                 Homepage.mystage.setTitle("SportSync - Admin Console");
             } else {
@@ -126,7 +123,7 @@ public class AdminLoginView implements Runnable {
         });
 
         Button helpBtn = secondaryButton("Security Help");
-        helpBtn.setOnAction(e -> info("Admin Login Help", "Use admin1 / password123 for the demo admin account."));
+        helpBtn.setOnAction(e -> info("Admin Login Help", "Use admin@sportsync.com / password123 for the demo admin account."));
 
         quick.getChildren().addAll(demoBtn, helpBtn);
 

@@ -1,0 +1,120 @@
+package com.sport.dao.NotificationDao;
+
+import com.sport.model.NotificationModel.NotificationModel;
+
+import java.util.ArrayList;
+
+/**
+ * In-memory notification feed.
+ *
+ * Audience rules:
+ *  - "ALL_PLAYERS"  : every player console
+ *  - "ALL_COACHES"  : every coach console
+ *  - "ALL_PARTNERS" : every partner console
+ *  - "ALL_ROLES"    : every logged-in user (players, coaches, partners)
+ *  - an email string: that specific user only
+ */
+public class NotificationDao {
+
+    public static final String ALL_PLAYERS = "ALL_PLAYERS";
+    public static final String ALL_COACHES = "ALL_COACHES";
+    public static final String ALL_PARTNERS = "ALL_PARTNERS";
+    public static final String ALL_ROLES = "ALL_ROLES";
+
+    private static final ArrayList<NotificationModel> list = new ArrayList<>();
+
+    static {
+        // Seed content so the center is populated before any broadcast.
+        list.add(new NotificationModel("n1", "BOOKING CONFIRMED",
+                "Turf Arena Baner is confirmed for Sat, 29 Aug 2026 at 7:00 PM.",
+                "2 minutes ago", "#3fb950", ALL_PLAYERS, false));
+        list.add(new NotificationModel("n2", "TOURNAMENT ALERT",
+                "Pune Turf Cup registrations close soon. 4 team slots left.",
+                "Yesterday", "#8957e5", ALL_ROLES, false));
+    }
+
+    /** Add a new notification to the top of the feed. */
+    public static void add(NotificationModel n) {
+        if (n == null) {
+            return;
+        }
+        synchronized (list) {
+            list.add(0, n);
+        }
+    }
+
+    /* ----------------------------- Player feed ----------------------------- */
+
+    /** Notifications visible to a player (player broadcasts + their own). */
+    public static ArrayList<NotificationModel> getForPlayer(String email) {
+        return getForRole("PLAYER", email);
+    }
+
+    public static int unreadCount(String email) {
+        return unreadCount("PLAYER", email);
+    }
+
+    public static void markAllRead(String email) {
+        markAllRead("PLAYER", email);
+    }
+
+    /* --------------------------- Role-aware feed --------------------------- */
+
+    /**
+     * Notifications visible to a user of the given role.
+     * Role is one of PLAYER / COACH / PARTNER / ADMIN.
+     */
+    public static ArrayList<NotificationModel> getForRole(String role, String email) {
+        ArrayList<NotificationModel> result = new ArrayList<>();
+        String r = role == null ? "" : role.trim().toUpperCase();
+        synchronized (list) {
+            for (NotificationModel n : list) {
+                if (visibleTo(n, r, email)) {
+                    result.add(n);
+                }
+            }
+        }
+        return result;
+    }
+
+    public static int unreadCount(String role, String email) {
+        int count = 0;
+        for (NotificationModel n : getForRole(role, email)) {
+            if (!n.isRead()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public static void markAllRead(String role, String email) {
+        String r = role == null ? "" : role.trim().toUpperCase();
+        synchronized (list) {
+            for (NotificationModel n : list) {
+                if (visibleTo(n, r, email)) {
+                    n.setRead(true);
+                }
+            }
+        }
+    }
+
+    /** True if the notification should be shown to a user of {@code role} / {@code email}. */
+    private static boolean visibleTo(NotificationModel n, String role, String email) {
+        String aud = n.getAudience() == null ? ALL_PLAYERS : n.getAudience().trim();
+
+        if (ALL_ROLES.equalsIgnoreCase(aud)) {
+            return true;
+        }
+        if (ALL_PLAYERS.equalsIgnoreCase(aud) && "PLAYER".equals(role)) {
+            return true;
+        }
+        if (ALL_COACHES.equalsIgnoreCase(aud) && "COACH".equals(role)) {
+            return true;
+        }
+        if (ALL_PARTNERS.equalsIgnoreCase(aud) && "PARTNER".equals(role)) {
+            return true;
+        }
+        // Personalised notification (audience is an email).
+        return email != null && aud.equalsIgnoreCase(email.trim());
+    }
+}

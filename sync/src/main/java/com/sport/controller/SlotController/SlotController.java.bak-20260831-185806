@@ -1,0 +1,120 @@
+package com.sport.controller.SlotController;
+
+import com.sport.dao.EmailDao.EmailApiClient;
+import com.sport.dao.NotificationDao.NotificationDao;
+import com.sport.dao.PlayerDao.PlayerDao;
+import com.sport.dao.SlotDao.SlotDao;
+import com.sport.model.NotificationModel.NotificationModel;
+import com.sport.model.PlayerModel.PlayerModel;
+import com.sport.model.SlotModel.SlotModel;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Random;
+
+public class SlotController {
+
+    public static final String PARTNER = "PARTNER";
+    public static final String COACH = "COACH";
+
+    /**
+     * Publishes a new slot for a partner (venue) or coach and notifies every player
+     * via the in-app notification center (and email when configured).
+     *
+     * @return the created SlotModel
+     */
+    public static SlotModel addSlot(String providerType, String providerName,
+                                    String date, String timeSlot, String duration, String sport) {
+
+        String slotId = generateSlotId();
+        String addedAt = LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"));
+
+        SlotModel slot = new SlotModel(
+                slotId,
+                providerType,
+                providerName,
+                date,
+                timeSlot,
+                duration,
+                sport,
+                addedAt
+        );
+
+        SlotDao.add(slot);
+
+        broadcastSlotNotification(slot);
+
+        return slot;
+    }
+
+    public static ArrayList<SlotModel> getAllSlots() {
+        return SlotDao.getAll();
+    }
+
+    public static ArrayList<SlotModel> getSlotsForProvider(String providerType, String providerName) {
+        return SlotDao.getByProvider(providerType, providerName);
+    }
+
+    private static void broadcastSlotNotification(SlotModel slot) {
+        String entity = COACH.equalsIgnoreCase(slot.getProviderType()) ? "coach" : "venue";
+        String type = COACH.equalsIgnoreCase(slot.getProviderType()) ? "COACH SLOT OPENED" : "NEW VENUE SLOT";
+        String color = COACH.equalsIgnoreCase(slot.getProviderType()) ? "#a371f7" : "#3fb950";
+
+        String sportPart = (slot.getSport() == null || slot.getSport().trim().isEmpty())
+                ? "" : " for " + slot.getSport().trim();
+        String message = (slot.getProviderName() == null ? "A " + entity : slot.getProviderName())
+                + " just opened a new " + slot.getDuration().toLowerCase()
+                + " slot" + sportPart + " on " + slot.getDate() + " at " + slot.getTimeSlot()
+                + ". Open the app to grab it before it fills up.";
+
+        NotificationDao.add(new NotificationModel(
+                slot.getSlotId(),
+                type,
+                message,
+                "Just now",
+                color,
+                NotificationDao.ALL_PLAYERS,
+                false
+        ));
+
+        notifyPlayersByEmail(slot, message);
+    }
+
+    private static void notifyPlayersByEmail(SlotModel slot, String message) {
+        if (!EmailApiClient.isConfigured()) {
+            return; // demo without email configured - in-app notification still works
+        }
+
+        new Thread(() -> {
+            String subject = "New " + (COACH.equalsIgnoreCase(slot.getProviderType())
+                    ? "coaching" : "venue") + " slot on SportSync";
+            try {
+                for (PlayerModel player : PlayerDao.getAll()) {
+                    String to = player.getEmail();
+                    if (to != null && to.contains("@")) {
+                        String body = "<div style=\"font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#c9d1d9;"
+                                + "padding:28px;border-radius:14px;\">"
+                                + "<h2 style=\"color:#3fb950;margin:0 0 8px 0;\">New slot available</h2>"
+                                + "<p style=\"color:#c9d1d9;\">" + message + "</p>"
+                                + "<p style=\"color:#8b949e;font-size:12px;margin-top:16px;\">SportSync notifications</p></div>";
+                        EmailApiClient.send(to, subject, body);
+                    }
+                }
+            } catch (Exception e) {
+                System.out.println("Slot notification email failed: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private static String generateSlotId() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        Random random = new Random();
+        StringBuilder sb = new StringBuilder("SLT-");
+        for (int i = 0; i < 6; i++) {
+            sb.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        return sb.toString();
+    }
+}
