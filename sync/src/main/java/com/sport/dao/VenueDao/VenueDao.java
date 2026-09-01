@@ -28,4 +28,53 @@ public class VenueDao {
         }
         return null;
     }
+
+    /**
+     * Registers a venue listing (e.g. one created when a partner's onboarding is
+     * approved) so players can find it in Explore/search. Idempotent by name.
+     */
+    public static void add(VenueModel venue) {
+        if (venue == null || venue.getName() == null) {
+            return;
+        }
+        for (VenueModel existing : venueList) {
+            if (existing.getName() != null
+                    && existing.getName().equalsIgnoreCase(venue.getName().trim())) {
+                return; // already listed
+            }
+        }
+        if (venue.getId() <= 0) {
+            venue.setId(nextId());
+        }
+        venueList.add(venue);
+    }
+
+    public static int nextId() {
+        int max = 0;
+        for (VenueModel v : venueList) {
+            max = Math.max(max, v.getId());
+        }
+        return max + 1;
+    }
+
+    public static VenueModel getByName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String target = name.trim();
+        for (VenueModel v : venueList) {
+            if (v.getName() != null && v.getName().equalsIgnoreCase(target)) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    /** Updates a venue's hourly rate in the local catalog (matched by name). */
+    public static void updatePrice(String name, int price) {
+        VenueModel v = getByName(name);
+        if (v != null) {
+            v.setPrice(price);
+        }
+    }
 }

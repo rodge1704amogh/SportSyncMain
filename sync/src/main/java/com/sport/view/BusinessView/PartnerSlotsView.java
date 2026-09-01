@@ -1,5 +1,11 @@
 package com.sport.view.BusinessView;
 
+import com.sport.controller.BusinessController.BusinessController;
+import com.sport.controller.BusinessController.PartnerStats;
+import com.sport.controller.SlotController.SlotController;
+import com.sport.model.BusinessModel.BusinessModel;
+import com.sport.model.SlotModel.SlotModel;
+import com.sport.view.Shared.AddSlotCard;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
@@ -7,6 +13,8 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.*;
+
+import java.util.ArrayList;
 
 public class PartnerSlotsView extends VBox implements Runnable {
 
@@ -24,7 +32,7 @@ public class PartnerSlotsView extends VBox implements Runnable {
 
         VBox left = new VBox(20);
         left.setPrefWidth(770);
-        left.getChildren().addAll(heatCard());
+        left.getChildren().addAll(AddSlotCard.build(SlotController.PARTNER, providerName(), this::refreshSlots), addedSlotsCard(), heatCard());
 
         VBox right = new VBox(20);
         right.setPrefWidth(390);
@@ -59,8 +67,8 @@ public class PartnerSlotsView extends VBox implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("SLOTS & AVAILABILITY", "#d29922"),
-                PremiumUI.badge("54 SLOTS / DAY", PremiumUI.BLUE),
-                PremiumUI.badge("82% PEAK UTILIZATION", PremiumUI.GREEN)
+                PremiumUI.badge(PartnerStats.openSlotCount() + " SLOTS OPEN", PremiumUI.BLUE),
+                PremiumUI.badge(PartnerStats.activeSlotDays() + " ACTIVE DAYS", PremiumUI.GREEN)
         );
 
         Label title = PremiumUI.title("Publish hours, fill the calendar", 32);
@@ -82,52 +90,97 @@ public class PartnerSlotsView extends VBox implements Runnable {
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("54", "Slots published daily", PremiumUI.BLUE),
-                PremiumUI.statCard("14", "Open slots right now", PremiumUI.GREEN),
-                PremiumUI.statCard("82%", "Peak utilization", PremiumUI.PURPLE),
-                PremiumUI.statCard("64%", "Overall utilization", PremiumUI.GOLD)
+                PremiumUI.statCard(String.valueOf(PartnerStats.openSlotCount()), "Published slots", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(PartnerStats.activeSlotDays()), "Active slot days", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(PartnerStats.bookingCount()), "Bookings received", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(PartnerStats.venueCount()), "Venues", PremiumUI.GOLD)
         );
         return row;
     }
 
+    /** Replaces the fabricated heatmap: shows the slot/booking summary per venue. */
     private VBox heatCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Today's Slot Heatmap", "Bookings →", () -> new PartnerBookingsView().run());
+        HBox header = PremiumUI.sectionHeader("Slots By Venue (live)", "Bookings →", () -> new PartnerBookingsView().run());
+        card.getChildren().add(header);
 
-        HBox legend = new HBox(10);
-        legend.setAlignment(Pos.CENTER_LEFT);
-        legend.setPadding(new Insets(2, 14, 6, 14));
-        legend.getChildren().addAll(
-                legendChip("FULL", "#58a6ff"),
-                legendChip("HIGH", "#3fb950"),
-                legendChip("MEDIUM", "#d29922"),
-                legendChip("OPEN", "#8b949e")
-        );
+        ArrayList<BusinessModel> businesses = PartnerStats.myBusinesses();
+        if (businesses.isEmpty()) {
+            Label empty = PremiumUI.small("No venues yet. Publish slots above and they appear here as players book.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                venueSlots("⚽ Turf Arena Baner",
-                        slotChip("06–09", "OPEN", "#8b949e"),
-                        slotChip("09–12", "MEDIUM", "#d29922"),
-                        slotChip("12–15", "OPEN", "#8b949e"),
-                        slotChip("15–18", "MEDIUM", "#d29922"),
-                        slotChip("18–21", "FULL", "#58a6ff"),
-                        slotChip("21–23", "HIGH", "#3fb950")),
-                venueSlots("🏸 Smash Point Kothrud",
-                        slotChip("06–08", "FULL", "#58a6ff"),
-                        slotChip("08–11", "HIGH", "#3fb950"),
-                        slotChip("11–16", "OPEN", "#8b949e"),
-                        slotChip("16–19", "MEDIUM", "#d29922"),
-                        slotChip("19–22", "HIGH", "#3fb950")),
-                venueSlots("🏏 Greenfield Cricket Hub",
-                        slotChip("06–09", "HIGH", "#3fb950"),
-                        slotChip("09–12", "MEDIUM", "#d29922"),
-                        slotChip("12–16", "OPEN", "#8b949e"),
-                        slotChip("16–21", "FULL", "#58a6ff"))
-        );
+        for (BusinessModel bz : businesses) {
+            String name = bz.getBusinessName() == null ? "Venue" : bz.getBusinessName();
+            int slots = 0;
+            for (SlotModel s : PartnerStats.mySlots()) {
+                if (s.getProviderName() != null && s.getProviderName().equalsIgnoreCase(name)) {
+                    slots++;
+                }
+            }
+            int bookings = 0;
+            for (com.sport.model.PlayerModel.BookingModel b : PartnerStats.myBookings()) {
+                if (b.getVenueName() != null && b.getVenueName().equalsIgnoreCase(name)) {
+                    bookings++;
+                }
+            }
+            list.getChildren().add(venueSlots("📍 " + name,
+                    slotChip(slots + " slots", slots > 0 ? "LIVE" : "NONE", slots > 0 ? "#3fb950" : "#8b949e"),
+                    slotChip(bookings + " bookings", bookings > 0 ? "BOOKED" : "WAITING", bookings > 0 ? "#58a6ff" : "#d29922")));
+        }
+        card.getChildren().add(list);
+        return card;
+    }
 
-        card.getChildren().addAll(header, legend, list);
+    private String providerName() {
+        BusinessModel business = BusinessController.getBusinessByEmail(AppSession.getEmail());
+        if (business != null && business.getBusinessName() != null && !business.getBusinessName().trim().isEmpty()) {
+            return business.getBusinessName();
+        }
+        return AppSession.getDisplayName();
+    }
+
+    private void refreshSlots() {
+        new PartnerSlotsView().run();
+    }
+
+    private VBox addedSlotsCard() {
+        VBox card = PremiumUI.card();
+
+        ArrayList<SlotModel> mine = SlotController.getSlotsForProvider(SlotController.PARTNER, providerName());
+
+        card.getChildren().add(PremiumUI.title("Recently published slots", 20));
+
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small("No slots published yet. Use the form above to add one - players get notified instantly.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
+
+        for (SlotModel s : mine) {
+            HBox row = new HBox(10);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setPadding(new Insets(10));
+            row.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d;"
+                    + " -fx-background-radius: 10px; -fx-border-radius: 10px;");
+
+            Label info = PremiumUI.title(
+                    (s.getSport() == null || s.getSport().trim().isEmpty() ? "Slot" : s.getSport())
+                            + "  •  " + s.getDate() + "  •  " + s.getTimeSlot()
+                            + "  •  " + s.getDuration(), 14);
+            info.setWrapText(true);
+            HBox.setHgrow(info, Priority.ALWAYS);
+
+            Label tag = PremiumUI.badge("LIVE", PremiumUI.GREEN);
+
+            row.getChildren().addAll(info, tag);
+            card.getChildren().add(row);
+        }
         return card;
     }
 
@@ -180,20 +233,51 @@ public class PartnerSlotsView extends VBox implements Runnable {
         return chip;
     }
 
+    /**
+     * Real busiest hours derived from THIS partner's published slots and the
+     * bookings they have received (not invented demand figures).
+     */
     private VBox peakCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Peak Demand Hours", 20);
-        Label desc = PremiumUI.small("Where player searches cluster this week.");
+        Label title = PremiumUI.title("Your Busiest Hours", 20);
+        Label desc = PremiumUI.small("Computed from the slots you published and the bookings you received.");
+        card.getChildren().addAll(title, desc);
 
-        card.getChildren().addAll(
-                title, desc,
-                demandRow("06:00 – 09:00 AM", "HIGH demand", "#3fb950"),
-                demandRow("06:00 – 09:00 PM", "FULL most days", "#58a6ff"),
-                demandRow("09:00 – 11:00 PM", "HIGH demand", "#3fb950"),
-                demandRow("12:00 – 03:00 PM", "Low — promo window", "#d29922")
-        );
+        java.util.LinkedHashMap<String, Integer> slotCount = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<String, Integer> bookedCount = new java.util.LinkedHashMap<>();
+        for (SlotModel s : PartnerStats.mySlots()) {
+            String hour = s.getTimeSlot() == null ? "-" : s.getTimeSlot().trim();
+            slotCount.merge(hour, 1, Integer::sum);
+            bookedCount.putIfAbsent(hour, 0);
+        }
+        for (com.sport.model.PlayerModel.BookingModel b : PartnerStats.myBookings()) {
+            String ts = b.getTimeSlot() == null ? "" : b.getTimeSlot().trim();
+            if (!ts.isEmpty()) {
+                String start = ts.contains("-") ? ts.substring(0, ts.indexOf('-')).trim() : ts;
+                String key = start.toUpperCase();
+                bookedCount.merge(key, 1, Integer::sum);
+                slotCount.putIfAbsent(key, 0);
+            }
+        }
 
+        if (slotCount.isEmpty()) {
+            Label empty = PremiumUI.small("No slots published yet. Open hours above - busiest times appear here as players book.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
+
+        for (java.util.Map.Entry<String, Integer> e : slotCount.entrySet()) {
+            String hour = e.getKey();
+            int slots = e.getValue();
+            int booked = bookedCount.getOrDefault(hour, 0);
+            String label = booked > 0
+                    ? (booked + " booked / " + slots + " open")
+                    : (slots + " open - no bookings yet");
+            String color = booked > 0 ? "#3fb950" : "#d29922";
+            card.getChildren().add(demandRow(hour, label, color));
+        }
         return card;
     }
 
@@ -218,14 +302,24 @@ public class PartnerSlotsView extends VBox implements Runnable {
     private VBox rulesCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Slot Rules", 20);
+        Label title = PremiumUI.title("Your Slot Inventory", 20);
+
+        ArrayList<SlotModel> slots = PartnerStats.mySlots();
+        int slotHours = 0;
+        java.util.LinkedHashMap<String, Boolean> days = new java.util.LinkedHashMap<>();
+        for (SlotModel sl : slots) {
+            slotHours += SlotController.durationHours(sl.getDuration());
+            if (sl.getDate() != null && !sl.getDate().trim().isEmpty()) {
+                days.put(sl.getDate().trim().toLowerCase(), true);
+            }
+        }
 
         card.getChildren().addAll(
                 title,
-                ruleRow("Slot length", "60 / 90 minutes"),
-                ruleRow("Buffer between slots", "15 minutes"),
-                ruleRow("Max per player / day", "4 slots"),
-                ruleRow("Maintenance blackout", "Sun 10:00 AM – 12:00 PM")
+                ruleRow("Published slots", String.valueOf(slots.size())),
+                ruleRow("Active slot days", String.valueOf(days.size())),
+                ruleRow("Open slot hours", slotHours + " hrs"),
+                ruleRow("Venues live", String.valueOf(PartnerStats.venueCount()))
         );
 
         return card;

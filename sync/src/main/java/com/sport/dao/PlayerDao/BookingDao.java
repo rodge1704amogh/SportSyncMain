@@ -6,37 +6,9 @@ import java.util.ArrayList;
 public class BookingDao {
     private static final ArrayList<BookingModel> bookingList = new ArrayList<>();
 
-    static {
-        bookingList.add(new BookingModel(
-                "SS-8241KD",
-                "Aarav Sharma",
-                "Turf Arena Baner",
-                "Football",
-                "Sat, 29 Aug 2026",
-                "7:00 PM - 8:00 PM",
-                1,
-                10,
-                1125,
-                "CONFIRMED",
-                "PAID",
-                "24 Aug 2026, 10:00 AM"
-        ));
-
-        bookingList.add(new BookingModel(
-                "SS-8107PB",
-                "Aarav Sharma",
-                "Smash Point Kothrud",
-                "Badminton",
-                "Sun, 30 Aug 2026",
-                "6:00 AM - 7:00 AM",
-                1,
-                2,
-                400,
-                "PENDING PAYMENT",
-                "UNPAID",
-                "24 Aug 2026, 10:05 AM"
-        ));
-    }
+    // No hardcoded seed bookings: the booking list starts empty and is
+    // populated only by real payments (cloud Firestore when connected,
+    // otherwise in-memory for this session).
 
     public static ArrayList<BookingModel> getAll() {
         if (BookingFirestoreDao.isAvailable()) {

@@ -1,5 +1,6 @@
 package com.sport.view.CoachView;
 
+import com.sport.util.ImageUtil;
 import com.sport.view.Homepage.Footer;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
@@ -7,9 +8,14 @@ import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.DemoState;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
+
+import java.io.File;
 
 public class CoachKYCFormView implements Runnable {
 
@@ -39,6 +45,17 @@ public class CoachKYCFormView implements Runnable {
         form.setVgap(16);
 
         TextField name = input("Full legal name");
+        TextField email = input("Login email (used to sign in after approval)");
+        PasswordField password = new PasswordField();
+        password.setPromptText("Create a password (min 4 characters)");
+        PasswordField confirmPassword = new PasswordField();
+        confirmPassword.setPromptText("Confirm password");
+        styleControl(password);
+        styleControl(confirmPassword);
+        // Existing logged-in coaches already have an account.
+        if (AppSession.isLoggedIn() && !AppSession.getEmail().trim().isEmpty()) {
+            email.setText(AppSession.getEmail().trim().toLowerCase());
+        }
         TextField phone = input("Mobile number");
         TextField city = input("City");
         TextField experience = input("Years of coaching experience");
@@ -68,32 +85,100 @@ public class CoachKYCFormView implements Runnable {
                 "-fx-border-radius: 10px;"
         );
 
+        // ---- ID proof upload (single image, .jpg/.jpeg/.png) ----
+        final String[] idProofData = {null};
+        Button chooseId = PremiumUI.ghostButton("🪪  Upload ID proof (Aadhaar / PAN) — .jpg / .jpeg / .png");
+        Label idStatus = PremiumUI.small("No ID proof uploaded.");
+        idStatus.setWrapText(true);
+        StackPane idThumbBox = new StackPane();
+        idThumbBox.setVisible(false);
+        idThumbBox.setManaged(false);
+        chooseId.setOnAction(ev -> pickSingleImage(Homepage.mystage, idStatus, idThumbBox, data -> idProofData[0] = data,
+                "ID proof"));
+        VBox idCell = new VBox(8, chooseId, idStatus, idThumbBox);
+
+        // ---- Certificate upload (multiple images, up to 5) ----
+        final int MAX_CERTS = 5;
+        final java.util.ArrayList<String> certData = new java.util.ArrayList<>();
+        Button chooseCerts = PremiumUI.ghostButton("🎓  Upload certifications (up to " + MAX_CERTS + ") — .jpg / .jpeg / .png");
+        Label certStatus = PremiumUI.small("No certificates uploaded yet.");
+        certStatus.setWrapText(true);
+        FlowPane certStrip = new FlowPane(10, 10);
+        certStrip.setAlignment(Pos.CENTER_LEFT);
+        certStrip.setVisible(false);
+        certStrip.setManaged(false);
+        chooseCerts.setOnAction(ev -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Choose certificate images");
+            chooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Images (JPG / JPEG / PNG)", "*.jpg", "*.jpeg", "*.png"),
+                    new FileChooser.ExtensionFilter("All files", "*.*"));
+            java.util.List<File> picked = chooser.showOpenMultipleDialog(Homepage.mystage);
+            if (picked == null || picked.isEmpty()) {
+                return;
+            }
+            StringBuilder rejected = new StringBuilder();
+            for (File file : picked) {
+                if (certData.size() >= MAX_CERTS) {
+                    rejected.append(" • max ").append(MAX_CERTS).append(" images");
+                    break;
+                }
+                if (!ImageUtil.hasAllowedExtension(file.getName())) {
+                    rejected.append(" • ").append(file.getName()).append(" (not jpg/png)");
+                    continue;
+                }
+                String data = ImageUtil.encode(file);
+                if (data == null) {
+                    rejected.append(" • ").append(file.getName()).append(" (").append(ImageUtil.getLastError()).append(")");
+                    continue;
+                }
+                certData.add(data);
+            }
+            rebuildCertStrip(certStrip, certStatus, certData, MAX_CERTS, rejected.toString());
+        });
+        VBox certCell = new VBox(8, chooseCerts, certStatus, certStrip);
+
         form.add(label("Full Name"), 0, 0);
         form.add(name, 1, 0);
 
-        form.add(label("Phone"), 0, 1);
-        form.add(phone, 1, 1);
+        form.add(label("Login Email *"), 0, 1);
+        form.add(email, 1, 1);
 
-        form.add(label("City"), 0, 2);
-        form.add(city, 1, 2);
+        form.add(label("Password *"), 0, 2);
+        form.add(password, 1, 2);
 
-        form.add(label("Primary Sport"), 0, 3);
-        form.add(sport, 1, 3);
+        form.add(label("Confirm Password *"), 0, 3);
+        form.add(confirmPassword, 1, 3);
 
-        form.add(label("Coaching Level"), 0, 4);
-        form.add(coachingLevel, 1, 4);
+        form.add(label("Phone"), 0, 4);
+        form.add(phone, 1, 4);
 
-        form.add(label("Experience"), 0, 5);
-        form.add(experience, 1, 5);
+        form.add(label("City"), 0, 5);
+        form.add(city, 1, 5);
 
-        form.add(label("ID Proof"), 0, 6);
-        form.add(idProof, 1, 6);
+        form.add(label("Primary Sport"), 0, 6);
+        form.add(sport, 1, 6);
 
-        form.add(label("Certificate"), 0, 7);
-        form.add(certificate, 1, 7);
+        form.add(label("Coaching Level"), 0, 7);
+        form.add(coachingLevel, 1, 7);
 
-        form.add(label("Bio"), 0, 8);
-        form.add(bio, 1, 8);
+        form.add(label("Experience"), 0, 8);
+        form.add(experience, 1, 8);
+
+        form.add(label("ID Proof"), 0, 9);
+        form.add(idProof, 1, 9);
+
+        form.add(label("Certificate"), 0, 10);
+        form.add(certificate, 1, 10);
+
+        form.add(label("Bio"), 0, 11);
+        form.add(bio, 1, 11);
+
+        form.add(label("ID Proof Photo *"), 0, 12);
+        form.add(idCell, 1, 12);
+
+        form.add(label("Certificates *"), 0, 13);
+        form.add(certCell, 1, 13);
 
         Label msg = new Label();
         msg.setWrapText(true);
@@ -104,7 +189,13 @@ public class CoachKYCFormView implements Runnable {
         submit.setOnAction(e -> {
             msg.setText("");
 
+            String coachEmail = email.getText().trim().toLowerCase();
+            String coachPassword = password.getText();
+
             if (name.getText().trim().isEmpty()
+                    || coachEmail.isEmpty()
+                    || coachPassword.isEmpty()
+                    || confirmPassword.getText().isEmpty()
                     || phone.getText().trim().isEmpty()
                     || city.getText().trim().isEmpty()
                     || sport.getValue() == null
@@ -112,7 +203,31 @@ public class CoachKYCFormView implements Runnable {
                     || experience.getText().trim().isEmpty()
                     || idProof.getText().trim().isEmpty()
                     || certificate.getText().trim().isEmpty()) {
-                showError(msg, "Please complete all required KYC fields.");
+                showError(msg, "Please complete all required KYC fields, including your login email and password.");
+                return;
+            }
+
+            if (idProofData[0] == null) {
+                showError(msg, "Please upload your ID proof image (.jpg / .jpeg / .png).");
+                return;
+            }
+            if (certData.isEmpty()) {
+                showError(msg, "Please upload at least one certificate image (.jpg / .jpeg / .png).");
+                return;
+            }
+
+            if (!coachEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                showError(msg, "Please enter a valid login email address.");
+                return;
+            }
+
+            if (coachPassword.length() < 4) {
+                showError(msg, "Password must be at least 4 characters.");
+                return;
+            }
+
+            if (!coachPassword.equals(confirmPassword.getText())) {
+                showError(msg, "Passwords do not match.");
                 return;
             }
 
@@ -134,19 +249,24 @@ public class CoachKYCFormView implements Runnable {
             }
 
             DemoState.coachSubmit(name.getText().trim());
-            com.sport.controller.VerificationController.VerificationController.submit(
-                    "COACH",
+            com.sport.controller.VerificationController.VerificationController.submitCoachKyc(
                     name.getText().trim(),
-                    com.sport.view.Shared.AppSession.isLoggedIn() && !com.sport.view.Shared.AppSession.getEmail().trim().isEmpty()
-                            ? com.sport.view.Shared.AppSession.getEmail().trim().toLowerCase()
-                            : "coach." + digitsOnly + "@kyc.sportsync",
-                    "Phone: " + phone.getText().trim()
+                    coachEmail,
+                    coachPassword,
+                    sport.getValue(),
+                    city.getText().trim(),
+                    phone.getText().trim(),
+                    "Level: " + coachingLevel.getValue()
+                            + " | Phone: " + phone.getText().trim()
                             + " | City: " + city.getText().trim()
                             + " | Experience: " + experience.getText().trim() + " yrs"
                             + " | ID proof: " + idProof.getText().trim()
-                            + " | Certificate: " + certificate.getText().trim());
+                            + " | Certificate: " + certificate.getText().trim(),
+                    idProofData[0],
+                    certData);
 
-            msg.setText("✓ Coach KYC submitted successfully. Status: PENDING ADMIN VERIFICATION");
+            msg.setText("✓ Coach KYC submitted. Status: PENDING ADMIN VERIFICATION.\n"
+                    + "Once the admin approves, sign in with " + coachEmail + " and the password you set.");
             msg.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 13px; -fx-font-weight: bold;");
             submit.setDisable(true);
         });
@@ -208,6 +328,89 @@ public class CoachKYCFormView implements Runnable {
                 "-fx-background-radius: 10px;" +
                 "-fx-padding: 4;"
         );
+    }
+
+    /** Opens a single-image picker, validates jpg/png and shows a thumbnail. */
+    private void pickSingleImage(javafx.stage.Stage stage, Label status, StackPane thumbBox,
+                                 java.util.function.Consumer<String> onReady, String labelText) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Choose " + labelText + " image");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Images (JPG / JPEG / PNG)", "*.jpg", "*.jpeg", "*.png"),
+                new FileChooser.ExtensionFilter("All files", "*.*"));
+        File picked = chooser.showOpenDialog(stage);
+        if (picked == null) {
+            return;
+        }
+        if (!ImageUtil.hasAllowedExtension(picked.getName())) {
+            status.setText("✗ Only .jpeg, .jpg or .png files are accepted.");
+            status.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            onReady.accept(null);
+            thumbBox.setVisible(false);
+            thumbBox.setManaged(false);
+            return;
+        }
+        String data = ImageUtil.encode(picked);
+        if (data == null) {
+            status.setText("✗ " + ImageUtil.getLastError());
+            status.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            onReady.accept(null);
+            thumbBox.setVisible(false);
+            thumbBox.setManaged(false);
+            return;
+        }
+        onReady.accept(data);
+        status.setText("✓ " + labelText + " attached: " + picked.getName());
+        status.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+
+        thumbBox.getChildren().clear();
+        ImageView img = ImageUtil.imageViewFromData(data, 200, 130);
+        img.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 8;");
+        thumbBox.getChildren().add(img);
+        thumbBox.setVisible(true);
+        thumbBox.setManaged(true);
+    }
+
+    /** Re-renders the certificate thumbnail strip with remove buttons. */
+    private void rebuildCertStrip(FlowPane strip, Label status, java.util.ArrayList<String> certs,
+                                  int max, String rejected) {
+        strip.getChildren().clear();
+        for (int i = 0; i < certs.size(); i++) {
+            final int idx = i;
+            ImageView thumb = ImageUtil.imageViewFromData(certs.get(i), 130, 90);
+            thumb.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 8;");
+
+            Button remove = new Button("✕");
+            remove.setStyle(
+                    "-fx-background-color: #f85149; -fx-text-fill: white; -fx-font-weight: bold;" +
+                    "-fx-background-radius: 999; -fx-padding: 2 7; -fx-cursor: hand;");
+            remove.setOnAction(e -> {
+                certs.remove(idx);
+                rebuildCertStrip(strip, status, certs, max, "");
+            });
+
+            StackPane cell = new StackPane();
+            cell.setPrefSize(130, 94);
+            cell.getChildren().add(thumb);
+            StackPane.setAlignment(remove, Pos.TOP_RIGHT);
+            StackPane.setMargin(remove, new Insets(4));
+            cell.getChildren().add(remove);
+            strip.getChildren().add(cell);
+        }
+
+        boolean has = !certs.isEmpty();
+        strip.setVisible(has);
+        strip.setManaged(has);
+        if (rejected != null && !rejected.isEmpty()) {
+            status.setText("✓ Added " + certs.size() + " certificate(s). Skipped:" + rejected);
+            status.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+        } else if (has) {
+            status.setText("✓ " + certs.size() + " / " + max + " certificate(s) attached. Admin reviews these.");
+            status.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+        } else {
+            status.setText("No certificates uploaded yet.");
+            status.setStyle("");
+        }
     }
 
     private void showError(Label label, String message) {

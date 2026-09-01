@@ -51,9 +51,9 @@ public class PlayerLoginView implements Runnable {
 
         HBox quickStats = new HBox(14);
         quickStats.getChildren().addAll(
-                stat("2", "Active bookings"),
-                stat("420", "Reward points"),
-                stat("18", "Matches played")
+                stat(com.sport.controller.StatsController.PlatformStats.venueLabel(), "Venues"),
+                stat(com.sport.controller.StatsController.PlatformStats.coachesLabel(), "Coaches"),
+                stat(com.sport.controller.StatsController.PlatformStats.bookingsLabel(), "Bookings")
         );
         left.getChildren().add(quickStats);
 

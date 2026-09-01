@@ -1,5 +1,9 @@
 package com.sport.view.CoachView;
 
+import com.sport.controller.CoachController.CoachStats;
+import com.sport.controller.PlayerController.BookingController;
+import com.sport.model.PlayerModel.BookingModel;
+import com.sport.model.SlotModel.SlotModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
@@ -9,6 +13,8 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+
+import java.util.ArrayList;
 
 public class CoachSessionsView extends VBox implements Runnable {
 
@@ -26,7 +32,7 @@ public class CoachSessionsView extends VBox implements Runnable {
 
         VBox left = new VBox(20);
         left.setPrefWidth(770);
-        left.getChildren().addAll(weekSessionsCard());
+        left.getChildren().addAll(bookedSessionsCard(), weekSessionsCard());
 
         VBox right = new VBox(20);
         right.setPrefWidth(390);
@@ -61,8 +67,8 @@ public class CoachSessionsView extends VBox implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("SESSION COMMAND CENTER", "#a371f7"),
-                PremiumUI.badge("THIS WEEK • 7 SESSIONS", PremiumUI.BLUE),
-                PremiumUI.badge("PUNE NETWORK", PremiumUI.GOLD)
+                PremiumUI.badge(CoachStats.sessionCount() + " BOOKED • " + CoachStats.mySlots().size() + " SLOTS OPEN", PremiumUI.BLUE),
+                PremiumUI.badge("LIVE DATA", PremiumUI.GOLD)
         );
 
         Label title = PremiumUI.title("Run your week like a pro", 32);
@@ -84,36 +90,108 @@ public class CoachSessionsView extends VBox implements Runnable {
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("7", "Sessions this week", PremiumUI.BLUE),
-                PremiumUI.statCard("12", "Registered athletes", PremiumUI.GREEN),
-                PremiumUI.statCard("55", "Athlete-sessions", PremiumUI.PURPLE),
-                PremiumUI.statCard("78%", "Avg batch fill rate", PremiumUI.GOLD),
-                PremiumUI.statCard("₹750", "Avg per session", PremiumUI.GREEN)
+                PremiumUI.statCard(String.valueOf(CoachStats.sessionCount()), "Booked sessions", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(CoachStats.athleteCount()), "Athletes", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(CoachStats.totalAthleteSessions()), "Athlete-sessions", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(CoachStats.mySlots().size()), "Open slots", PremiumUI.GOLD),
+                PremiumUI.statCard("₹" + CoachStats.avgPerSession(), "Avg per session", PremiumUI.GREEN)
         );
         return row;
     }
 
-    private VBox weekSessionsCard() {
+    /** Live list of 1-on-1 sessions players have booked with this coach. */
+    private VBox bookedSessionsCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("This Week's Sessions", "Availability →", () -> new CoachAvailabilityView().run());
+        HBox header = PremiumUI.sectionHeader("New Bookings (live)", "Availability →",
+                () -> new CoachAvailabilityView().run());
 
-        VBox list = new VBox(12);
-        list.getChildren().addAll(
-                sessionRow("🏸", "Badminton Smash & Agility", "Smash Point Court 2", "Mon • 07:00 AM – 08:30 AM", 6, 8, "CONFIRMED", "#3fb950"),
-                sessionRow("🏏", "Morning Cricket Nets", "Greenfield Practice Nets", "Tue • 06:00 AM – 07:30 AM", 9, 12, "OPEN", "#d29922"),
-                sessionRow("⚽", "Evening Football Drill", "Greenfield Field 1", "Wed • 05:30 PM – 07:00 PM", 12, 16, "CONFIRMED", "#3fb950"),
-                sessionRow("⚽", "Striker Finishing Clinic", "Turf Arena Baner", "Thu • 07:30 PM – 08:30 PM", 5, 10, "OPEN", "#d29922"),
-                sessionRow("🏸", "Speed & Agility Ladder", "Smash Point Court 1", "Fri • 06:00 PM – 07:00 PM", 8, 8, "FULL", "#58a6ff"),
-                sessionRow("🏏", "Weekend Warrior Batch", "Turf Arena Baner", "Sat • 08:00 AM – 10:00 AM", 14, 16, "CONFIRMED", "#3fb950"),
-                sessionRow("🎥", "One-on-one Video Review", "Online • SportSync Meet", "Sun • 09:00 PM – 09:45 PM", 1, 1, "CONFIRMED", "#3fb950")
-        );
+        VBox list = new VBox(10);
+        ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentCoach();
+
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small(
+                    "No new session bookings yet. When a player books a session it will appear here instantly.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        } else {
+            mine.sort((a, b) -> {
+                String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+                String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+                return db.compareTo(da);
+            });
+
+            for (BookingModel b : mine) {
+                VBox row = PremiumUI.card();
+                row.setPadding(new Insets(12, 14, 12, 14));
+
+                HBox line = new HBox(10);
+                line.setAlignment(Pos.CENTER_LEFT);
+
+                Label player = PremiumUI.title(
+                        (b.getPlayerName() == null ? "Player" : b.getPlayerName()), 14);
+                player.setPrefWidth(180);
+                player.setWrapText(true);
+
+                VBox det = new VBox(3);
+                Label d = PremiumUI.title(
+                        safe(b.getSport()) + " • " + safe(b.getBookingDate()) + " • " + safe(b.getTimeSlot()), 13);
+                d.setWrapText(true);
+                Label s = PremiumUI.small(b.getPlayerCount() + " player(s) • "
+                        + (b.getPaymentStatus() == null ? "PAID" : b.getPaymentStatus().toUpperCase()));
+                det.getChildren().addAll(d, s);
+                HBox.setHgrow(det, Priority.ALWAYS);
+                det.setMaxWidth(Double.MAX_VALUE);
+
+                Label amt = PremiumUI.title("\u20b9" + b.getAmount(), 16);
+                amt.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
+
+                line.getChildren().addAll(player, det, amt);
+                row.getChildren().add(line);
+                list.getChildren().add(row);
+            }
+        }
 
         card.getChildren().addAll(header, list);
         return card;
     }
 
-    private VBox sessionRow(String icon, String name, String venue, String time, int reg, int cap, String status, String statusColor) {
+    private String safe(String value) {
+        return value == null || value.trim().isEmpty() ? "—" : value;
+    }
+
+    private VBox weekSessionsCard() {
+        VBox card = PremiumUI.card();
+
+        HBox header = PremiumUI.sectionHeader("Your Published Slots", "Availability ->", () -> new CoachAvailabilityView().run());
+
+        VBox list = new VBox(12);
+
+        ArrayList<SlotModel> slots = CoachStats.mySlots();
+        if (slots.isEmpty()) {
+            Label empty = PremiumUI.small("No coaching slots published yet. Use Availability to publish one - players are notified instantly.");
+            empty.setWrapText(true);
+
+            Button add = PremiumUI.primaryButton("Publish a Slot");
+            add.setMaxWidth(Double.MAX_VALUE);
+            add.setOnAction(e -> new CoachAvailabilityView().run());
+
+            list.getChildren().addAll(empty, add);
+        } else {
+            for (SlotModel s : slots) {
+                String sport = s.getSport() == null || s.getSport().isBlank() ? "Coaching" : s.getSport();
+                list.getChildren().add(sessionRow("🕒", sport + " session",
+                        safe(s.getDuration()) + " - open for booking",
+                        safe(s.getDate()) + "  •  " + safe(s.getTimeSlot()),
+                        "LIVE", "#3fb950"));
+            }
+        }
+
+        card.getChildren().addAll(header, list);
+        return card;
+    }
+
+    private VBox sessionRow(String icon, String name, String venue, String time, String status, String statusColor) {
         VBox row = PremiumUI.card();
         row.setPadding(new Insets(14));
 
@@ -127,43 +205,61 @@ public class CoachSessionsView extends VBox implements Runnable {
         iconLabel.setStyle(
                 "-fx-background-color: #21262d;" +
                 "-fx-text-fill: white;" +
-                "-fx-background-radius: 14px;"
-        );
+                "-fx-background-radius: 14px;");
 
         VBox info = new VBox(5);
         Label title = PremiumUI.title(name, 17);
-        Label meta = PremiumUI.small(venue + " • " + time);
-        Label registered = PremiumUI.small("Registered: " + reg + " / " + cap + " athletes");
-        info.getChildren().addAll(title, meta, registered);
+        Label meta = PremiumUI.small(venue + "  •  " + time);
+        info.getChildren().addAll(title, meta);
 
         VBox right = new VBox(8);
         right.setAlignment(Pos.CENTER_RIGHT);
 
         Label statusBadge = PremiumUI.badge(status, statusColor);
-        Label fill = PremiumUI.badge((reg * 100 / cap) + "% FULL", "#8b949e");
 
-        Button openRoster = PremiumUI.ghostButton("Roster");
+        Button openRoster = PremiumUI.ghostButton("Booked athletes");
         openRoster.setOnAction(e -> new CoachStudentsView().run());
 
-        right.getChildren().addAll(statusBadge, fill, openRoster);
+        right.getChildren().addAll(statusBadge, openRoster);
 
         line.getChildren().addAll(iconLabel, info, PremiumUI.spacer(), right);
         row.getChildren().add(line);
         return row;
     }
 
+
     private VBox todayFocusCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Next Up Today", 20);
+        Label title = PremiumUI.title("Latest Booked Session", 20);
 
-        Label venue = PremiumUI.title("Evening Football Drill", 18);
-        Label meta = PremiumUI.small("Greenfield Field 1 • 05:30 PM – 07:00 PM");
-        Label status = PremiumUI.badge("CONFIRMED • 12 / 16 REGISTERED", "#3fb950");
+        ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentCoach();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
 
-        Label plan = PremiumUI.subtitle("Planned focus: pressing triggers, third-man runs and finishing under fatigue.");
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.subtitle("No sessions booked yet. Publish slots from Availability to start receiving bookings.");
+            empty.setWrapText(true);
+            Button open = PremiumUI.blueButton("Manage Availability");
+            open.setMaxWidth(Double.MAX_VALUE);
+            open.setOnAction(e -> new CoachAvailabilityView().run());
+            card.getChildren().addAll(title, empty, open);
+            return card;
+        }
 
-        card.getChildren().addAll(title, venue, meta, status, plan);
+        BookingModel b = mine.get(0);
+        Label venue = PremiumUI.title(
+                (b.getPlayerName() == null ? "Player" : b.getPlayerName()) + " • " + safe(b.getSport()), 18);
+        Label meta = PremiumUI.small(safe(b.getBookingDate()) + "  •  " + safe(b.getTimeSlot())
+                + "  •  " + Math.max(1, b.getPlayerCount()) + " player(s)");
+        Label status = PremiumUI.badge(
+                (b.getPaymentStatus() == null ? "PAID" : b.getPaymentStatus().toUpperCase())
+                        + "  •  ₹" + b.getAmount(), "#3fb950");
+
+        card.getChildren().addAll(title, venue, meta, status);
         return card;
     }
 

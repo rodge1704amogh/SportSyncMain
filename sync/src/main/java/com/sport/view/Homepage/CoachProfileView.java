@@ -56,7 +56,7 @@ public class CoachProfileView implements Runnable {
 
         VBox left = new VBox(20);
         left.setPrefWidth(770);
-        left.getChildren().addAll(aboutCard(coach), skillsCard(coach), availabilityCard());
+        left.getChildren().addAll(aboutCard(coach), skillsCard(coach), availabilityCard(coach));
 
         VBox right = new VBox(20);
         right.setPrefWidth(390);
@@ -93,15 +93,14 @@ public class CoachProfileView implements Runnable {
         HBox top = new HBox(20);
         top.setAlignment(Pos.CENTER_LEFT);
 
-        Label avatar = new Label(initials(coach.getName()));
-        avatar.setAlignment(Pos.CENTER);
-        avatar.setPrefSize(88, 88);
-        avatar.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
-        avatar.setStyle(
+        String coachPhoto = com.sport.controller.CoachController.CoachController.avatarForEmail(coach.getEmail());
+        String initialsStyle =
                 "-fx-background-color: linear-gradient(to bottom right, #8957e5, #1f6feb);" +
                 "-fx-text-fill: white;" +
-                "-fx-background-radius: 60px;"
-        );
+                "-fx-background-radius: 60px;" +
+                "-fx-font-size: 28px; -fx-font-weight: bold;";
+        javafx.scene.layout.StackPane avatar = com.sport.util.ImageUtil.circularAvatarOrInitials(
+                coachPhoto, initials(coach.getName()), 88, initialsStyle);
 
         VBox meta = new VBox(8);
         HBox badges = new HBox(9);
@@ -178,20 +177,67 @@ public class CoachProfileView implements Runnable {
         return new String[]{"Technique", "Conditioning", "Game strategy", "Video review"};
     }
 
-    private VBox availabilityCard() {
+    private VBox availabilityCard(CoachModel coach) {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Weekly availability", "Book a slot →", this::openBookingFromCard);
+        java.util.List<com.sport.model.SlotModel.SlotModel> slots =
+                com.sport.controller.SlotController.SlotController.getCoachSlots(coach.getName());
 
-        HBox chips = new HBox(10);
-        chips.getChildren().addAll(
-                availChip("Mon–Sat", "06:00 AM – 10:00 AM", PremiumUI.GREEN),
-                availChip("Mon–Fri", "05:00 PM – 08:00 PM", "#58a6ff"),
-                availChip("Sat", "Weekend batch • 08 AM", PremiumUI.GOLD)
-        );
+        HBox header;
+        if (slots.isEmpty()) {
+            header = PremiumUI.sectionHeader("Availability", null, null);
+        } else {
+            header = PremiumUI.sectionHeader("Published hours (" + slots.size() + ")", "Book a slot →",
+                    () -> new CoachSessionBookingView(coach.getId(), coach.getName(), coach.getSport(),
+                            coach.getRating(), coach.getPricePerSession()).run());
+        }
+        card.getChildren().add(header);
 
-        card.getChildren().addAll(header, chips);
+        if (slots.isEmpty()) {
+            // Coach has published no booking hours at all.
+            Label none = PremiumUI.subtitle(
+                    "No slots available yet. This coach hasn't published any booking hours — "
+                            + "booking opens as soon as they add a slot, and you'll be notified.");
+            none.setWrapText(true);
+            card.getChildren().add(none);
+            return card;
+        }
+
+        // Show the coach's real published hours; flag dates where every hour is booked.
+        FlowPane chips = new FlowPane(10, 10);
+        for (com.sport.model.SlotModel.SlotModel s : slots) {
+            String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
+            boolean booked = isSlotBooked(coach.getName(), s.getDate(), range);
+            String title = (s.getDate() == null || s.getDate().trim().isEmpty() ? "Flexible" : s.getDate());
+            String sub = range + " • " + (s.getDuration() == null ? "1 hour" : s.getDuration());
+            if (booked) {
+                chips.getChildren().add(availChip(title + "  (Booked)", sub, "#6b7280"));
+            } else {
+                chips.getChildren().add(availChip(title, sub, PremiumUI.GREEN));
+            }
+        }
+        card.getChildren().add(chips);
+
+        long openCount = slots.stream()
+                .filter(s -> !isSlotBooked(coach.getName(), s.getDate(),
+                        com.sport.controller.SlotController.SlotController.slotRangeLabel(s)))
+                .count();
+        Label note;
+        if (openCount <= 0) {
+            note = PremiumUI.small("All published hours are currently booked. Check back when the coach adds more.");
+            note.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+        } else {
+            note = PremiumUI.small(openCount + " of " + slots.size() + " published hour(s) open for booking.");
+            note.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+        }
+        note.setWrapText(true);
+        card.getChildren().add(note);
         return card;
+    }
+
+    private boolean isSlotBooked(String coachName, String slotDate, String range) {
+        return com.sport.controller.PlayerController.BookingController
+                .isCoachSlotBooked(coachName, slotDate, range);
     }
 
     private void openBookingFromCard() {
@@ -232,8 +278,15 @@ public class CoachProfileView implements Runnable {
         Label packLabel = PremiumUI.title("₹" + pack, 20);
         Label packNote = PremiumUI.small("5-session pack • save ₹" + save);
 
-        Button book = PremiumUI.primaryButton("Book 1-on-1 Session • ₹" + coach.getPricePerSession());
+        boolean hasSlots = com.sport.controller.SlotController.SlotController.coachHasAnySlots(coach.getName());
+
+        Button book = PremiumUI.primaryButton(hasSlots
+                ? "Book 1-on-1 Session • ₹" + coach.getPricePerSession()
+                : "No slots available");
         book.setMaxWidth(Double.MAX_VALUE);
+        if (!hasSlots) {
+            book.setDisable(true);
+        }
         book.setOnAction(e -> new CoachSessionBookingView(
                 coach.getId(),
                 coach.getName(),
@@ -242,7 +295,15 @@ public class CoachProfileView implements Runnable {
                 coach.getPricePerSession()
         ).run());
 
-        card.getChildren().addAll(title, perSession, PremiumUI.small("per session • instant confirmation"),
+        Label slotNote;
+        if (hasSlots) {
+            slotNote = PremiumUI.small("per session • pick from the coach's published hours");
+        } else {
+            slotNote = PremiumUI.small("This coach hasn't published any booking hours yet.");
+            slotNote.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+        }
+
+        card.getChildren().addAll(title, perSession, slotNote,
                 packLabel, packNote, book);
         return card;
     }

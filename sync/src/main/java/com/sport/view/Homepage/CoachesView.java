@@ -237,15 +237,26 @@ public class CoachesView implements Runnable {
         HBox line = new HBox(14);
         line.setAlignment(Pos.CENTER_LEFT);
 
-        Label avatar = new Label(initials(coach.getName()));
-        avatar.setAlignment(Pos.CENTER);
-        avatar.setPrefSize(52, 52);
-        avatar.setFont(Font.font("Segoe UI", FontWeight.BOLD, 17));
-        avatar.setStyle(
+        Label initialsLabel = new Label(initials(coach.getName()));
+        initialsLabel.setAlignment(Pos.CENTER);
+        initialsLabel.setPrefSize(52, 52);
+        initialsLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 17));
+        initialsLabel.setStyle(
                 "-fx-background-color: #21262d;" +
                 "-fx-text-fill: " + ACCENT + ";" +
                 "-fx-background-radius: 28px;"
         );
+
+        javafx.scene.layout.StackPane avatar = new javafx.scene.layout.StackPane();
+        avatar.setPrefSize(52, 52);
+        avatar.setMinSize(52, 52);
+        avatar.setMaxSize(52, 52);
+        String coachPhoto = com.sport.controller.CoachController.CoachController.avatarForEmail(coach.getEmail());
+        if (coachPhoto != null) {
+            avatar.getChildren().add(com.sport.util.ImageUtil.circularAvatar(coachPhoto, 52));
+        } else {
+            avatar.getChildren().add(initialsLabel);
+        }
 
         VBox info = new VBox(5);
         Label name = PremiumUI.title(safe(coach.getName()), 17);

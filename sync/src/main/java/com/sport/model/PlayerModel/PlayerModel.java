@@ -132,4 +132,9 @@ public class PlayerModel {
     public void setPreferredSport(String preferredSport) { this.preferredSport = preferredSport; }
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
+
+    // Optional circular profile picture (base64 data-URL); null until the user sets it.
+    private String avatarData;
+    public String getAvatarData() { return avatarData; }
+    public void setAvatarData(String avatarData) { this.avatarData = avatarData; }
 }

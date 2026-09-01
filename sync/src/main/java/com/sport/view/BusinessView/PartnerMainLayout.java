@@ -2,8 +2,15 @@ package com.sport.view.BusinessView;
 
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.HomeView;
+import com.sport.controller.BusinessController.BusinessController;
+import com.sport.controller.BusinessController.PartnerStats;
+import com.sport.controller.PlayerController.BookingController;
+import com.sport.dao.NotificationDao.NotificationDao;
+import com.sport.model.BusinessModel.BusinessModel;
+import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
+import com.sport.view.Shared.ConsoleNotificationsView;
 import com.sport.view.Shared.HelpSupportView;
 import com.sport.view.Shared.TournamentOrganizerView;
 import com.sport.view.Shared.PremiumUI;
@@ -36,6 +43,8 @@ public class PartnerMainLayout implements Runnable {
     private Button btnOnboarding;
     private Button btnHelp;
     private Button btnTournaments;
+    private Button btnNotifications;
+    private Button topBell;
 
     public PartnerMainLayout() {
         this("DASHBOARD");
@@ -73,13 +82,36 @@ public class PartnerMainLayout implements Runnable {
         sectionTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 19));
         sectionTitle.setStyle("-fx-text-fill: #e6edf3;");
 
+        topBell = bellButton();
+
         bar.getChildren().addAll(
                 sectionTitle,
                 PremiumUI.spacer(),
+                topBell,
                 PremiumUI.badge("PARTNER • " + AppSession.getDisplayName().toUpperCase(), "#d29922"),
                 logoutButton()
         );
         return bar;
+    }
+
+    /** Bell with an unread count; opens the console notification center. */
+    private Button bellButton() {
+        int unread = NotificationDao.unreadCount("PARTNER", AppSession.getEmail());
+        Button bell = new Button(unread > 0 ? "🔔 " + unread : "🔔");
+        bell.setMnemonicParsing(false);
+        bell.setStyle(
+                "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#21262d") + ";" +
+                "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
+                "-fx-border-color: " + (unread > 0 ? "#f39c12" : "#30363d") + ";" +
+                "-fx-font-family: 'Segoe UI';" +
+                "-fx-font-size: 13px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 8 14;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-cursor: hand;");
+        bell.setOnAction(e -> showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications"));
+        return bell;
     }
 
     private ScrollPane buildSidebar() {
@@ -109,6 +141,7 @@ public class PartnerMainLayout implements Runnable {
         btnOnboarding = navButton("➕", "Venue Onboarding", () -> new PartnerOnboardingView().run());
         btnHelp = navButton("🎧", "Help & Support", () -> showPage(new HelpSupportView("PARTNER"), btnHelp, "Help & Support"));
         btnTournaments = navButton("🏆", "Organize Tournament", () -> showPage(new TournamentOrganizerView("PARTNER"), btnTournaments, "Organize Tournament"));
+        btnNotifications = navButton("🔔", "Notifications", () -> showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications"));
 
         Region gap = new Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
@@ -141,7 +174,7 @@ public class PartnerMainLayout implements Runnable {
 
         sidebar.getChildren().addAll(
                 brand, tagline,
-                btnDashboard, btnVenues, btnBookings, btnSlots, btnPricing, btnRevenue, btnOnboarding, btnHelp, btnTournaments,
+                btnDashboard, btnVenues, btnBookings, btnSlots, btnPricing, btnRevenue, btnOnboarding, btnHelp, btnTournaments, btnNotifications,
                 gap, sessionCard, back, logoutSide
         );
 
@@ -210,7 +243,9 @@ public class PartnerMainLayout implements Runnable {
     }
 
     private void select(String page) {
-        if ("TOURNAMENTS".equals(page)) {
+        if ("NOTIFICATIONS".equals(page)) {
+            showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications");
+        } else if ("TOURNAMENTS".equals(page)) {
             showPage(new TournamentOrganizerView("PARTNER"), btnTournaments, "Organize Tournament");
         } else if ("HELP".equals(page)) {
             showPage(new HelpSupportView("PARTNER"), btnHelp, "Help & Support");
@@ -262,9 +297,10 @@ public class PartnerMainLayout implements Runnable {
         content.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
         HBox badges = new HBox(9);
+        int liveVenues = PartnerStats.venueCount();
         badges.getChildren().addAll(
                 PremiumUI.badge("PARTNER WORKSPACE", "#d29922"),
-                PremiumUI.badge("3 LIVE VENUES", PremiumUI.GREEN),
+                PremiumUI.badge(liveVenues + (liveVenues == 1 ? " LIVE VENUE" : " LIVE VENUES"), PremiumUI.GREEN),
                 PremiumUI.badge("PUNE NETWORK", PremiumUI.BLUE)
         );
 
@@ -275,15 +311,7 @@ public class PartnerMainLayout implements Runnable {
 
         content.getChildren().addAll(badges, title, subtitle);
 
-        HBox stats = new HBox(16);
-        stats.getChildren().addAll(
-                PremiumUI.statCard("3", "Venues live", PremiumUI.BLUE),
-                PremiumUI.statCard("128", "Bookings this month", PremiumUI.GREEN),
-                PremiumUI.statCard("₹1,84,500", "Revenue this month", PremiumUI.GOLD),
-                PremiumUI.statCard("82%", "Peak slot utilization", PremiumUI.PURPLE),
-                PremiumUI.statCard("4.7★", "Avg venue rating", PremiumUI.GREEN)
-        );
-        content.getChildren().add(stats);
+        content.getChildren().add(partnerLiveStatsRow());
 
         HBox body = new HBox(22);
         body.setAlignment(Pos.TOP_LEFT);
@@ -302,18 +330,102 @@ public class PartnerMainLayout implements Runnable {
         return content;
     }
 
+    /** Live partner stat cards computed from real bookings/businesses. */
+    private HBox partnerLiveStatsRow() {
+        ArrayList<BookingModel> bookings = new ArrayList<>();
+        try {
+            ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentPartner();
+            if (mine != null) {
+                bookings = mine;
+            }
+        } catch (Exception e) {
+            bookings = new ArrayList<>();
+        }
+
+        // Venues live = businesses owned by the logged-in partner email.
+        int venuesLive = 0;
+        String email = AppSession.getEmail();
+        try {
+            for (BusinessModel b : BusinessController.getAllBusinesses()) {
+                if (email != null && !email.isBlank() && b.getEmail() != null
+                        && b.getEmail().equalsIgnoreCase(email.trim())) {
+                    venuesLive++;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (venuesLive == 0 && !bookings.isEmpty()) {
+            // Fallback: at least the venues inferred from bookings.
+            java.util.HashSet<String> names = new java.util.HashSet<>();
+            for (BookingModel b : bookings) {
+                if (b.getVenueName() != null) {
+                    names.add(b.getVenueName().toLowerCase());
+                }
+            }
+            venuesLive = Math.max(1, names.size());
+        }
+
+        long revenue = 0;
+        int paid = 0;
+        for (BookingModel b : bookings) {
+            String ps = b.getPaymentStatus();
+            boolean isPaid = ps == null || !ps.toLowerCase().contains("unpaid");
+            revenue += isPaid ? b.getAmount() : 0;
+            if (isPaid) {
+                paid++;
+            }
+        }
+        long avg = paid > 0 ? revenue / paid : 0;
+
+        HBox stats = new HBox(16);
+        stats.getChildren().addAll(
+                PremiumUI.statCard(String.valueOf(venuesLive), "Venues live", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(bookings.size()), "Incoming bookings", PremiumUI.GREEN),
+                PremiumUI.statCard("₹" + revenue, "Revenue collected", PremiumUI.GOLD),
+                PremiumUI.statCard("₹" + avg, "Avg booking value", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(paid), "Paid bookings", PremiumUI.GREEN)
+        );
+        return stats;
+    }
+
     private VBox requestsCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Latest Booking Requests", "View all →", () -> new PartnerBookingsView().run());
+        HBox header = PremiumUI.sectionHeader("Latest Bookings", "View all →", () -> new PartnerBookingsView().run());
 
-        card.getChildren().addAll(
-                header,
-                requestRow("Aarav Patil", "Turf Arena Baner • Box Cricket • Sat 29 Aug, 07:00 PM", "₹1,350", "PENDING", "#d29922"),
-                requestRow("Kunal Shah", "Greenfield Cricket Hub • Nets • Sun 30 Aug, 08:00 AM", "₹1,200", "PENDING", "#d29922"),
-                requestRow("Sneha Rane", "Smash Point Kothrud • Court 3 • Fri 28 Aug, 07:30 PM", "₹400", "CONFIRMED", "#3fb950")
-        );
+        ArrayList<BookingModel> mine = PartnerStats.myBookings();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
+
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small("No bookings yet. When players book your venues they appear here instantly.");
+            empty.setWrapText(true);
+            card.getChildren().addAll(header, empty);
+            return card;
+        }
+
+        card.getChildren().add(header);
+        int shown = 0;
+        for (BookingModel b : mine) {
+            if (shown >= 4) break;
+            String who = b.getPlayerName() == null ? "Player" : b.getPlayerName();
+            String detail = safe(b.getVenueName()) + " • " + safe(b.getSport())
+                    + " • " + safe(b.getBookingDate()) + ", " + safe(b.getTimeSlot());
+            boolean paid = b.getPaymentStatus() == null
+                    || !b.getPaymentStatus().toLowerCase().contains("unpaid");
+            card.getChildren().add(requestRow(who, detail,
+                    "₹" + b.getAmount(), paid ? "CONFIRMED" : "PENDING",
+                    paid ? "#3fb950" : "#d29922"));
+            shown++;
+        }
         return card;
+    }
+
+    private static String safe(String v) {
+        return v == null || v.trim().isEmpty() ? "—" : v;
     }
 
     private VBox requestRow(String player, String detail, String amount, String status, String color) {
@@ -341,14 +453,38 @@ public class PartnerMainLayout implements Runnable {
         VBox card = PremiumUI.card();
 
         HBox header = PremiumUI.sectionHeader("Venue Portfolio", "Manage →", () -> new PartnerVenuesView().run());
+        card.getChildren().add(header);
 
-        card.getChildren().addAll(
-                header,
-                requestRow("Turf Arena Baner", "Football 7s • Box Cricket • ₹900/hr • 07 AM – 11 PM", "82%", "LIVE", "#3fb950"),
-                requestRow("Smash Point Kothrud", "Badminton • 4 courts • ₹400/hr • 06 AM – 10 PM", "76%", "LIVE", "#3fb950"),
-                requestRow("Greenfield Cricket Hub", "Cricket nets • Box cricket • ₹1,200/hr • 06 AM – 09 PM", "88%", "LIVE", "#3fb950")
-        );
+        ArrayList<BusinessModel> businesses = PartnerStats.myBusinesses();
+        if (businesses.isEmpty()) {
+            Label empty = PremiumUI.small("No venues live yet. Onboard a venue to get listed and start receiving bookings.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
+
+        for (BusinessModel bz : businesses) {
+            String detail = bz.getVenueCount() + " listing(s)"
+                    + " • " + (bz.getPhone() == null ? "—" : bz.getPhone());
+            card.getChildren().add(requestRow(
+                    bz.getBusinessName() == null ? "Venue" : bz.getBusinessName(),
+                    detail, String.valueOf(bookingsForVenue(bz.getBusinessName())),
+                    "BOOKINGS", "#3fb950"));
+        }
         return card;
+    }
+
+    private int bookingsForVenue(String venueName) {
+        if (venueName == null) {
+            return 0;
+        }
+        int n = 0;
+        for (BookingModel b : PartnerStats.myBookings()) {
+            if (b.getVenueName() != null && b.getVenueName().equalsIgnoreCase(venueName.trim())) {
+                n++;
+            }
+        }
+        return n;
     }
 
     private VBox revenueSnapshotCard() {
@@ -356,10 +492,11 @@ public class PartnerMainLayout implements Runnable {
 
         Label title = PremiumUI.title("Revenue Snapshot", 20);
 
-        Label big = PremiumUI.title("₹1,84,500", 30);
+        Label big = PremiumUI.title("₹" + PartnerStats.revenue(), 30);
         big.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
 
-        Label sub = PremiumUI.small("This month • 128 paid bookings");
+        Label sub = PremiumUI.small(PartnerStats.paidCount() + " paid booking(s) • "
+                + PartnerStats.bookingCount() + " total");
 
         Button open = PremiumUI.primaryButton("Open Revenue & Payouts");
         open.setMaxWidth(Double.MAX_VALUE);
@@ -388,14 +525,16 @@ public class PartnerMainLayout implements Runnable {
     private VBox alertsCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Alerts", 20);
+        Label title = PremiumUI.title("Live Activity", 20);
+        card.getChildren().add(title);
 
-        card.getChildren().addAll(
-                title,
-                alertRow("9 requests awaiting confirmation", "#d29922"),
-                alertRow("Weekend slots 92% full", "#3fb950"),
-                alertRow("Payout Friday • ₹48,200 payable", "#58a6ff")
-        );
+        card.getChildren().add(alertRow(
+                PartnerStats.pendingCount() + " booking(s) awaiting payment", "#d29922"));
+        card.getChildren().add(alertRow(
+                PartnerStats.openSlotCount() + " slot(s) published for players", "#3fb950"));
+        card.getChildren().add(alertRow(
+                "Revenue collected ₹" + PartnerStats.revenue(), "#58a6ff"));
+
         return card;
     }
 

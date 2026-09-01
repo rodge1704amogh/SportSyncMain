@@ -1,0 +1,108 @@
+package com.sport.view.Shared;
+
+import com.sport.controller.SlotController.SlotController;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+
+/**
+ * Reusable "Publish / Add Slot" form used by both the partner (venue) and coach
+ * consoles. On a successful add it stores the slot, notifies every player
+ * (notification center + email) and runs {@code onAdded} so the console refreshes.
+ */
+public class AddSlotCard {
+
+    public static VBox build(String providerType, String providerName, Runnable onAdded) {
+        boolean coach = SlotController.COACH.equalsIgnoreCase(providerType);
+        String accent = coach ? "#a371f7" : "#d29922";
+
+        VBox card = PremiumUI.card();
+        card.setPadding(new Insets(22));
+
+        Label title = PremiumUI.title(coach ? "Publish a coaching slot" : "Add a venue slot", 20);
+        Label sub = PremiumUI.small(
+                coach
+                        ? "Publish a session window - every player gets notified instantly."
+                        : "Open a new bookable slot - every player gets notified instantly.");
+
+        TextField dateField = input("Date (e.g. Sat, 05 Sep)");
+        ComboBox<String> timeBox = combo(
+                "06:00 AM", "07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM",
+                "05:00 PM", "06:00 PM", "07:00 PM", "08:00 PM", "09:00 PM");
+        timeBox.getSelectionModel().select(0);
+
+        ComboBox<String> durationBox = combo("1 hour", "2 hours", "90 minutes");
+        durationBox.getSelectionModel().select(0);
+
+        TextField sportField = input(coach ? "Sport (e.g. Badminton)" : "Sport (e.g. Football)");
+
+        Label message = PremiumUI.small("");
+
+        Button add = PremiumUI.primaryButton(coach ? "Publish Slot & Notify Players" : "Add Slot & Notify Players");
+        add.setMaxWidth(Double.MAX_VALUE);
+        add.setStyle(add.getStyle() + " -fx-background-color: " + accent + ";");
+
+        add.setOnAction(e -> {
+            String date = dateField.getText() == null ? "" : dateField.getText().trim();
+            String time = timeBox.getValue();
+            String duration = durationBox.getValue();
+            String sport = sportField.getText() == null ? "" : sportField.getText().trim();
+
+            if (date.isEmpty() || time == null || duration == null) {
+                message.setText("Please pick a date, time and duration.");
+                message.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                return;
+            }
+
+            SlotController.addSlot(providerType, providerName, date, time, duration, sport);
+
+            message.setText("Slot published - all players notified.");
+            message.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+
+            dateField.clear();
+            sportField.clear();
+
+            if (onAdded != null) {
+                onAdded.run();
+            }
+        });
+
+        card.getChildren().addAll(
+                title,
+                sub,
+                PremiumUI.small("Date"), dateField,
+                PremiumUI.small("Start time"), timeBox,
+                PremiumUI.small("Duration"), durationBox,
+                PremiumUI.small("Sport"), sportField,
+                add,
+                message
+        );
+        return card;
+    }
+
+    private static TextField input(String prompt) {
+        TextField f = new TextField();
+        f.setPromptText(prompt);
+        f.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+                + " -fx-border-color: #30363d; -fx-border-radius: 8; -fx-background-radius: 8;"
+                + " -fx-padding: 10 12 10 12; -fx-prompt-text-fill: #8b949e; -fx-font-size: 13px;");
+        return f;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ComboBox<String> combo(String... items) {
+        ComboBox<String> box = new ComboBox<>();
+        box.getItems().addAll(items);
+        box.setMaxWidth(Double.MAX_VALUE);
+        box.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+                + " -fx-border-color: #30363d; -fx-border-radius: 8; -fx-background-radius: 8;"
+                + " -fx-font-size: 13px;");
+        return box;
+    }
+}

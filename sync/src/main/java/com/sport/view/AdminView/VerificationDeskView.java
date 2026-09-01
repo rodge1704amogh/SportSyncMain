@@ -1,7 +1,11 @@
 package com.sport.view.AdminView;
 
+import com.sport.util.ImageUtil;
 import com.sport.view.Shared.DarkTable;
 import com.sport.controller.AiController.AiSummarizer;
+import com.sport.controller.AiController.DocumentAuthenticity;
+import com.sport.controller.NotificationController.NotificationController;
+import com.sport.dao.EmailDao.EmailApiClient;
 import com.sport.controller.VerificationController.VerificationController;
 import com.sport.model.VerificationModel.VerificationModel;
 import com.sport.view.Homepage.Homepage;
@@ -17,6 +21,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -171,6 +176,74 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         addField("Email (doc ID)", selected.getEmail());
         addField("Submitted", selected.getSubmittedAt());
 
+        // --- Venue photos (partner onboarding) ---
+        java.util.List<String> photos = new java.util.ArrayList<>();
+        if (selected.getPhotos() != null) {
+            photos.addAll(selected.getPhotos());
+        } else if (selected.getImageData() != null && selected.getImageData().startsWith("data:image")) {
+            photos.add(selected.getImageData());
+        }
+        if (!photos.isEmpty()) {
+            javafx.scene.layout.FlowPane strip = new javafx.scene.layout.FlowPane(10, 10);
+            for (String data : photos) {
+                ImageView photo = ImageUtil.imageViewFromData(data, 210, 140);
+                photo.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 10;");
+                strip.getChildren().add(photo);
+            }
+            VBox photoBox = new VBox(6);
+            photoBox.setPadding(new Insets(8));
+            photoBox.setStyle("-fx-background-color: #0d1117; -fx-background-radius: 10; -fx-border-color: #30363d; -fx-border-radius: 10;");
+            Label cap = PremiumUI.small("VENUE PHOTOS (" + photos.size() + ") — uploaded by applicant");
+            cap.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px; -fx-font-weight: bold;");
+            photoBox.getChildren().addAll(cap, strip);
+            detailsCard.getChildren().add(photoBox);
+        }
+
+        // --- Coach KYC documents: ID proof + certificates (admin only) ---
+        if ("COACH".equalsIgnoreCase(selected.getType())) {
+            String idImage = selected.getIdProofImage();
+            if (idImage != null && idImage.startsWith("data:image")) {
+                VBox idBox = new VBox(6);
+                idBox.setPadding(new Insets(8));
+                idBox.setStyle("-fx-background-color:#0d1117;-fx-border-color:#30363d;-fx-background-radius:10;-fx-border-radius:10;");
+                Label cap = PremiumUI.small("ID PROOF (Aadhaar / PAN) — uploaded by coach");
+                cap.setStyle("-fx-text-fill:#8b949e;-fx-font-size:11px;-fx-font-weight:bold;");
+                idBox.getChildren().addAll(cap, ImageUtil.imageViewFromData(idImage, 320, 200));
+                detailsCard.getChildren().add(idBox);
+            }
+
+            java.util.List<String> certs = selected.getCertificates();
+            if (certs != null && !certs.isEmpty()) {
+                javafx.scene.layout.FlowPane strip = new javafx.scene.layout.FlowPane(10, 10);
+                for (String data : certs) {
+                    strip.getChildren().add(ImageUtil.imageViewFromData(data, 210, 150));
+                }
+                VBox certBox = new VBox(6);
+                certBox.setPadding(new Insets(8));
+                certBox.setStyle("-fx-background-color:#0d1117;-fx-border-color:#30363d;-fx-background-radius:10;-fx-border-radius:10;");
+                Label cap = PremiumUI.small("CERTIFICATIONS (" + certs.size() + ") — uploaded by coach");
+                cap.setStyle("-fx-text-fill:#8b949e;-fx-font-size:11px;-fx-font-weight:bold;");
+                certBox.getChildren().addAll(cap, strip);
+                detailsCard.getChildren().add(certBox);
+            }
+        }
+
+        // --- Google Maps location link ---
+        String mapsUrl = selected.getLocationUrl();
+        if (mapsUrl != null && !mapsUrl.trim().isEmpty()) {
+            HBox mapRow = new HBox(10);
+            mapRow.setPadding(new Insets(8, 12, 8, 12));
+            mapRow.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8;");
+            Label mapLabel = PremiumUI.small("GOOGLE MAPS");
+            mapLabel.setMinWidth(150);
+            mapLabel.setStyle("-fx-text-fill: #8b949e; -fx-font-weight: bold;");
+            Button openMap = PremiumUI.blueButton("📍 Open location in Google Maps");
+            final String link = mapsUrl.trim();
+            openMap.setOnAction(ev -> Homepage.openUrl(link));
+            mapRow.getChildren().addAll(mapLabel, openMap);
+            detailsCard.getChildren().add(mapRow);
+        }
+
         String summary = selected.getSummary() == null ? "" : selected.getSummary().trim();
 
         VBox aiCard = new VBox(8);
@@ -202,6 +275,9 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         });
         aiCard.getChildren().addAll(aiHead, aiStatus, aiBtn, aiOut);
         detailsCard.getChildren().add(aiCard);
+
+        // --- AI document authenticity screening ---
+        detailsCard.getChildren().add(authenticityCard(selected));
 
 
         if (summary.isEmpty()) {
@@ -239,6 +315,92 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         detailsCard.getChildren().add(decideRow);
     }
 
+    /**
+     * AI authenticity screening card. Runs the forensic scan over the uploaded
+     * images, shows a per-document verdict, and - when suspicious - lets the
+     * admin flag & reject, which also emails the applicant.
+     */
+    private VBox authenticityCard(VerificationModel selected) {
+        VBox card = new VBox(8);
+        card.setPadding(new Insets(12));
+        card.setStyle("-fx-background-color:#0d1117;-fx-border-color:#30363d;-fx-background-radius:12px;-fx-border-radius:12px;");
+
+        Label head = PremiumUI.title("AI Document Authenticity Scan", 14);
+        Label hint = PremiumUI.small("Checks uploaded ID/certificates/photos for forgery signals: decode "
+                + "integrity, resolution, blank/placeholder detection and duplicate reuse"
+                + (EmailApiClient.isConfigured() ? ". Reject emails the applicant automatically."
+                : ". (Configure SPORTSYNC_EMAIL_KEY to auto-send rejection emails.)"));
+        hint.setWrapText(true);
+
+        Button scanBtn = PremiumUI.blueButton("🔍 Run authenticity scan");
+        VBox resultBox = new VBox(6);
+
+        scanBtn.setOnAction(ev -> {
+            scanBtn.setDisable(true);
+            resultBox.getChildren().clear();
+            resultBox.getChildren().add(PremiumUI.small("Scanning documents..."));
+
+            new Thread(() -> {
+                DocumentAuthenticity.Report report = DocumentAuthenticity.scan(selected);
+                Platform.runLater(() -> {
+                    scanBtn.setDisable(false);
+                    resultBox.getChildren().clear();
+                    renderReport(resultBox, selected, report, scanBtn);
+                });
+            }).start();
+        });
+
+        card.getChildren().addAll(head, hint, scanBtn, resultBox);
+        return card;
+    }
+
+    private void renderReport(VBox resultBox, VerificationModel selected,
+                              DocumentAuthenticity.Report report, Button scanBtn) {
+        boolean sus = report.isSuspicious();
+        String verdictText = sus
+                ? ("⚠ SUSPICIOUS  •  risk " + report.riskScore + "/100  •  " + report.suspiciousImages + "/" + report.imagesScanned + " flagged")
+                : ("✓ AUTHENTIC  •  risk " + report.riskScore + "/100  •  " + report.imagesScanned + " document(s) cleared");
+
+        Label verdict = PremiumUI.title(verdictText, 15);
+        verdict.setStyle("-fx-text-fill: " + (sus ? "#f85149" : "#3fb950") + "; -fx-font-weight:bold;");
+        resultBox.getChildren().add(verdict);
+
+        for (DocumentAuthenticity.ImageResult ir : report.imageResults) {
+            Label line = new Label((ir.suspicious ? "⚠ " : "✓ ") + ir.label
+                    + (ir.suspicious ? " — " + String.join("; ", ir.flags) : " — looks valid"));
+            line.setWrapText(true);
+            line.setStyle("-fx-text-fill: " + (ir.suspicious ? "#f0a2a0" : "#a5d6a7") + "; -fx-font-size:12px;");
+            resultBox.getChildren().add(line);
+        }
+        for (String finding : report.findings) {
+            Label fl = PremiumUI.small("• " + finding);
+            fl.setWrapText(true);
+            resultBox.getChildren().add(fl);
+        }
+        if (report.aiReviewed && report.aiNote != null && !report.aiNote.isEmpty()) {
+            Label ai = PremiumUI.small("AI cross-check: " + report.aiNote);
+            ai.setWrapText(true);
+            resultBox.getChildren().add(ai);
+        }
+
+        if (sus) {
+            Button reject = PremiumUI.primaryButton("🚩 Flag & Reject — email applicant");
+            reject.setStyle("-fx-background-color:#f85149;-fx-text-fill:white;-fx-font-weight:bold;"
+                    + "-fx-background-radius:9px;-fx-padding:10 16;-fx-cursor:hand;");
+            reject.setOnAction(e -> {
+                String reason = report.findings.isEmpty()
+                        ? "Documents could not be authenticated."
+                        : String.join("; ", report.findings);
+                boolean emailed = NotificationController.sendVerificationRejection(selected, reason);
+                decideFor(selected, "REJECTED");
+                statusLine.setText("Rejected " + selected.getName() + ". "
+                        + (emailed ? "Rejection email sent to " + selected.getEmail() + "."
+                        : "Marked rejected (email not configured - in-app notice posted)."));
+            });
+            resultBox.getChildren().add(reject);
+        }
+    }
+
     private void addField(String caption, String value) {
         HBox row = new HBox(10);
         row.setMaxWidth(Double.MAX_VALUE);
@@ -263,7 +425,12 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         table.refresh();
         loadRequests();
         showDetails(table.getSelectionModel().getSelectedItem());
-        statusLine.setText(selected.getName() + " (" + selected.getType() + ") marked as " + decision + ".");
+        if ("APPROVED".equalsIgnoreCase(decision)) {
+            statusLine.setText(selected.getName() + " (" + selected.getType()
+                    + ") approved. Login account created - they can sign in with " + selected.getEmail() + ".");
+        } else {
+            statusLine.setText(selected.getName() + " (" + selected.getType() + ") marked as " + decision + ".");
+        }
     }
 
     private void loadRequests() {

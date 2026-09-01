@@ -171,4 +171,9 @@ public class CoachModel {
     public void setEmail(String email) { this.email = email; }
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
+
+    // Optional circular profile picture (base64 data-URL); null until the coach sets it.
+    private String avatarData;
+    public String getAvatarData() { return avatarData; }
+    public void setAvatarData(String avatarData) { this.avatarData = avatarData; }
 }

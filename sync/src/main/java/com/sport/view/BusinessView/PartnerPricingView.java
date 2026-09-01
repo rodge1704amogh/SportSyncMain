@@ -1,11 +1,17 @@
 package com.sport.view.BusinessView;
 
+import com.sport.controller.BusinessController.PartnerStats;
+import com.sport.controller.VenueController.VenueController;
+import com.sport.model.BusinessModel.BusinessModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
+
+import java.util.ArrayList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.*;
 
 public class PartnerPricingView extends VBox implements Runnable {
@@ -59,8 +65,8 @@ public class PartnerPricingView extends VBox implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("PRICING RULES", "#d29922"),
-                PremiumUI.badge("6 RATE RULES", PremiumUI.BLUE),
-                PremiumUI.badge("+18% WEEKEND UPLIFT", PremiumUI.GREEN)
+                PremiumUI.badge(PartnerStats.venueCount() + " VENUE(S)", PremiumUI.BLUE),
+                PremiumUI.badge("₹" + PartnerStats.revenue() + " COLLECTED", PremiumUI.GREEN)
         );
 
         Label title = PremiumUI.title("Price by demand, not guesswork", 32);
@@ -82,10 +88,10 @@ public class PartnerPricingView extends VBox implements Runnable {
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("₹900", "Avg base rate / hr", PremiumUI.BLUE),
-                PremiumUI.statCard("+18%", "Weekend uplift", PremiumUI.GREEN),
-                PremiumUI.statCard("6", "Active rate rules", PremiumUI.PURPLE),
-                PremiumUI.statCard("₹1,440", "Avg booking value", PremiumUI.GOLD)
+                PremiumUI.statCard(String.valueOf(PartnerStats.venueCount()), "Venues priced", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(PartnerStats.bookingCount()), "Bookings", PremiumUI.GREEN),
+                PremiumUI.statCard("₹" + PartnerStats.avgBookingValue(), "Avg booking value", PremiumUI.PURPLE),
+                PremiumUI.statCard("₹" + PartnerStats.revenue(), "Collected revenue", PremiumUI.GOLD)
         );
         return row;
     }
@@ -112,42 +118,90 @@ public class PartnerPricingView extends VBox implements Runnable {
         columns.getChildren().addAll(colSurface, colBase, colPeak, colWeekend, colStatus);
 
         VBox list = new VBox(10);
-        list.getChildren().addAll(
-                rateRow("Turf Arena • Football 7s", "₹900", "₹1,100", "+20%", "ACTIVE", "#3fb950"),
-                rateRow("Turf Arena • Box Cricket", "₹1,000", "₹1,250", "+20%", "ACTIVE", "#3fb950"),
-                rateRow("Smash Point • Badminton / court", "₹400", "₹500", "+10%", "ACTIVE", "#3fb950"),
-                rateRow("Greenfield • Cricket Nets / lane", "₹1,200", "₹1,400", "+15%", "ACTIVE", "#3fb950"),
-                rateRow("Greenfield • Box Cricket", "₹1,100", "₹1,300", "+15%", "DRAFT", "#d29922"),
-                rateRow("Smash Point • Coaching bundle ×10", "₹3,500", "flat", "—", "ACTIVE", "#3fb950")
-        );
+
+        java.util.ArrayList<BusinessModel> businesses = PartnerStats.myBusinesses();
+        if (businesses.isEmpty()) {
+            Label empty = PremiumUI.small("No venues yet. Onboard a venue to set its hourly rate.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        } else {
+            for (BusinessModel bz : businesses) {
+                String name = bz.getBusinessName() == null ? "Venue" : bz.getBusinessName();
+                list.getChildren().add(editableRateRow(name));
+            }
+        }
 
         card.getChildren().addAll(header, columns, list);
         return card;
     }
 
-    private VBox rateRow(String surface, String base, String peak, String weekend, String status, String color) {
+    /**
+     * One editable price row per owned venue: partner types the new hourly rate
+     * and clicks Save -> persisted to the venue (local + Firestore), so it goes
+     * live to players and the admin console immediately.
+     */
+    private VBox editableRateRow(String venueName) {
+        int current = VenueController.priceOf(venueName);
+
         VBox row = PremiumUI.card();
         row.setPadding(new Insets(12, 14, 12, 14));
 
         HBox line = new HBox(10);
         line.setAlignment(Pos.CENTER_LEFT);
 
-        Label s = PremiumUI.title(surface, 14);
-        s.setPrefWidth(230);
+        Label s = PremiumUI.title(venueName, 14);
+        s.setPrefWidth(210);
         s.setWrapText(true);
 
-        Label b = PremiumUI.title(base, 14);
-        b.setPrefWidth(66);
+        Label cur = PremiumUI.title(current > 0 ? ("₹" + current + "/hr") : "not set", 14);
+        cur.setPrefWidth(110);
+        cur.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
 
-        Label p = PremiumUI.title(peak, 14);
-        p.setPrefWidth(66);
-        p.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
+        TextField input = new TextField(current > 0 ? String.valueOf(current) : "");
+        input.setPromptText("₹ / hr");
+        input.setPrefWidth(90);
+        input.setStyle(
+                "-fx-background-color: " + PremiumUI.SURFACE_2 + ";" +
+                "-fx-text-fill: " + PremiumUI.TEXT + ";" +
+                "-fx-border-color: " + PremiumUI.BORDER + ";" +
+                "-fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 6 8;");
 
-        Label w = PremiumUI.small(weekend + " vs weekday");
-        HBox.setHgrow(w, Priority.ALWAYS);
-        w.setMaxWidth(Double.MAX_VALUE);
+        Button save = PremiumUI.primaryButton("Save");
+        Label feedback = PremiumUI.small("");
 
-        line.getChildren().addAll(s, b, p, w, PremiumUI.badge(status, color));
+        save.setOnAction(e -> {
+            String raw = input.getText() == null ? "" : input.getText().trim().replaceAll("[^0-9]", "");
+            if (raw.isEmpty()) {
+                feedback.setText("Enter a price.");
+                feedback.setStyle("-fx-text-fill: #f85149;");
+                return;
+            }
+            int price;
+            try {
+                price = Integer.parseInt(raw);
+            } catch (NumberFormatException ex) {
+                price = -1;
+            }
+            if (price <= 0) {
+                feedback.setText("Enter a valid amount.");
+                feedback.setStyle("-fx-text-fill: #f85149;");
+                return;
+            }
+            boolean ok = VenueController.updatePriceByName(venueName, price);
+            if (ok) {
+                cur.setText("₹" + price + "/hr");
+                feedback.setText("✓ Live to players & admin.");
+                feedback.setStyle("-fx-text-fill: #3fb950;");
+            } else {
+                feedback.setText("Venue not found in catalog.");
+                feedback.setStyle("-fx-text-fill: #f85149;");
+            }
+        });
+
+        HBox.setHgrow(feedback, Priority.ALWAYS);
+        feedback.setMaxWidth(Double.MAX_VALUE);
+
+        line.getChildren().addAll(s, cur, input, save, feedback, PremiumUI.badge("LIVE", "#3fb950"));
         row.getChildren().add(line);
         return row;
     }
@@ -183,36 +237,59 @@ public class PartnerPricingView extends VBox implements Runnable {
         return row;
     }
 
+    /**
+     * Real price summary: shows each owned venue's actual hourly rate (the price
+     * players pay at booking). There are no hidden weekend surges, so we state the
+     * flat-rate policy honestly instead of fabricated multipliers.
+     */
     private VBox weekendCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Weekend Multiplier", 20);
-        Label desc = PremiumUI.small("Applied automatically to Sat–Sun slots.");
+        Label title = PremiumUI.title("Your Venue Rates", 20);
+        Label desc = PremiumUI.small("These are the live hourly rates players see — the same rate applies every day, including weekends.");
+        card.getChildren().addAll(title, desc);
 
-        HBox mults = new HBox(10);
-        mults.getChildren().addAll(
-                PremiumUI.badge("TURF +20%", "#3fb950"),
-                PremiumUI.badge("GREENFIELD +15%", "#58a6ff"),
-                PremiumUI.badge("SMASH +10%", "#d29922")
-        );
-
-        card.getChildren().addAll(title, desc, mults);
+        ArrayList<BusinessModel> businesses = PartnerStats.myBusinesses();
+        if (businesses.isEmpty()) {
+            Label empty = PremiumUI.small("No venues yet. Onboard a venue to set its rate.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+        } else {
+            VBox rows = new VBox(8);
+            for (BusinessModel bz : businesses) {
+                String name = bz.getBusinessName() == null ? "Venue" : bz.getBusinessName();
+                int price = VenueController.priceOf(name);
+                HBox line = new HBox(10);
+                line.setAlignment(Pos.CENTER_LEFT);
+                Label n = PremiumUI.title(name, 14);
+                HBox.setHgrow(n, Priority.ALWAYS);
+                n.setMaxWidth(Double.MAX_VALUE);
+                Label p = PremiumUI.title(price > 0 ? ("₹" + price + "/hr") : "not set", 14);
+                p.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
+                line.getChildren().addAll(n, p);
+                rows.getChildren().add(line);
+            }
+            card.getChildren().add(rows);
+        }
         return card;
     }
 
+    /**
+     * Honest discount status: the app applies no automatic discounts, so we do not
+     * list invented early-bird/block/off-peak discounts. The rate-card edit row is
+     * the real pricing control.
+     */
     private VBox discountsCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Active Discounts", 20);
+        Label title = PremiumUI.title("Discounts", 20);
 
-        card.getChildren().addAll(
-                title,
-                ruleRow("Early bird (7+ days)", "−10%"),
-                ruleRow("Block of 5+", "−15%"),
-                ruleRow("Off-peak noon", "−20%"),
-                ruleRow("First-time player", "−10%")
-        );
+        Label none = PremiumUI.subtitle("No automatic discounts or weekend surcharges are applied. "
+                + "Players are charged the hourly rate you set in Rate Rules. To run a promotion, "
+                + "lower a venue's rate there — it goes live to players instantly.");
+        none.setWrapText(true);
 
+        card.getChildren().addAll(title, none);
         return card;
     }
 

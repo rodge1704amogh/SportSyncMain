@@ -1,5 +1,8 @@
 package com.sport.view.BusinessView;
 
+import com.sport.controller.BusinessController.PartnerStats;
+import com.sport.controller.PlayerController.BookingController;
+import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
@@ -7,6 +10,9 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.*;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 public class PartnerBookingsView extends VBox implements Runnable {
 
@@ -80,12 +86,28 @@ public class PartnerBookingsView extends VBox implements Runnable {
     }
 
     private HBox statsRow() {
+        ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentPartner();
+
+        int total = mine.size();
+        int awaiting = 0;
+        long collected = 0;
+        for (BookingModel b : mine) {
+            String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+            String status = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            if (pay.contains("UNPAID") || status.contains("PENDING")) {
+                awaiting++;
+            } else {
+                collected += b.getAmount();
+            }
+        }
+
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("128", "Bookings this month", PremiumUI.BLUE),
-                PremiumUI.statCard("9", "Awaiting confirmation", PremiumUI.GOLD),
-                PremiumUI.statCard("₹1,84,500", "Collected this month", PremiumUI.GREEN),
-                PremiumUI.statCard("2%", "Cancellation rate", PremiumUI.PURPLE)
+                PremiumUI.statCard(String.valueOf(total), "Bookings for your venue(s)", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(awaiting), "Awaiting payment", PremiumUI.GOLD),
+                PremiumUI.statCard("\u20b9" + collected, "Collected revenue", PremiumUI.GREEN),
+                PremiumUI.statCard(total == 0 ? "0" : String.valueOf(Math.round(awaiting * 100.0 / total)) + "%",
+                        "Unpaid share", PremiumUI.PURPLE)
         );
         return row;
     }
@@ -108,19 +130,45 @@ public class PartnerBookingsView extends VBox implements Runnable {
         columns.getChildren().addAll(colPlayer, colDetail, colAmount);
 
         VBox list = new VBox(10);
-        list.getChildren().addAll(
-                bookingRow("Aarav Patil", "Turf Arena Baner • Box Cricket • Sat 29 Aug, 07:00 PM", "₹1,350", "PENDING", "#d29922"),
-                bookingRow("Kunal Shah", "Greenfield Cricket Hub • Cricket Nets • Sun 30 Aug, 08:00 AM", "₹1,200", "PENDING", "#d29922"),
-                bookingRow("Sneha Rane", "Smash Point Kothrud • Court 3 • Fri 28 Aug, 07:30 PM", "₹400", "CONFIRMED", "#3fb950"),
-                bookingRow("Rohan Deshpande", "Turf Arena Baner • Football 7s • Fri 28 Aug, 09:00 PM", "₹900", "CONFIRMED", "#3fb950"),
-                bookingRow("Corporate morning block", "Smash Point Kothrud • Courts 1–2 • Mon–Fri 07:00 AM", "₹8,000", "CONFIRMED", "#3fb950"),
-                bookingRow("Ishita Kulkarni", "Smash Point Kothrud • Court 1 • Thu 27 Aug, 06:00 AM", "₹400", "COMPLETED", "#58a6ff"),
-                bookingRow("Arjun Mehta", "Greenfield Cricket Hub • Cricket Nets • Thu 27 Aug, 05:00 PM", "₹1,200", "COMPLETED", "#58a6ff"),
-                bookingRow("Aditya Naik", "Turf Arena Baner • Football 7s • Wed 26 Aug, 08:00 PM", "₹900", "COMPLETED", "#58a6ff")
-        );
+
+        ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentPartner();
+
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small(
+                    "No bookings yet for your venue(s). When a player books a slot it will appear here instantly.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        } else {
+            // Most recent first
+            mine.sort((a, b) -> {
+                String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+                String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+                return db.compareTo(da);
+            });
+
+            for (BookingModel b : mine) {
+                String player = b.getPlayerName() == null ? "Player" : b.getPlayerName();
+                String detail = safe(b.getVenueName()) + " • " + safe(b.getSport())
+                        + " • " + safe(b.getBookingDate()) + ", " + safe(b.getTimeSlot())
+                        + " • " + b.getPlayerCount() + " player(s)";
+                String amount = "\u20b9" + b.getAmount();
+
+                String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+                String status = pay.contains("UNPAID") ? "PENDING PAYMENT"
+                        : (b.getStatus() == null ? "CONFIRMED" : b.getStatus().toUpperCase());
+                String color = pay.contains("UNPAID") ? "#d29922"
+                        : (status.contains("COMPLETED") ? "#58a6ff" : "#3fb950");
+
+                list.getChildren().add(bookingRow(player, detail, amount, status, color));
+            }
+        }
 
         card.getChildren().addAll(header, columns, list);
         return card;
+    }
+
+    private String safe(String value) {
+        return value == null || value.trim().isEmpty() ? "—" : value;
     }
 
     private VBox bookingRow(String player, String detail, String amount, String status, String color) {
@@ -153,15 +201,31 @@ public class PartnerBookingsView extends VBox implements Runnable {
     private VBox checkinsCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Today's Check-ins", 20);
+        Label title = PremiumUI.title("Recent Bookings", 20);
+        card.getChildren().add(title);
 
-        card.getChildren().addAll(
-                title,
-                checkinRow("06:45 AM", "Ishita Kulkarni • Smash Point C1"),
-                checkinRow("05:15 PM", "Arjun Mehta • Greenfield Nets"),
-                checkinRow("08:45 PM", "Aditya Naik • Turf Arena")
-        );
+        ArrayList<BookingModel> mine = PartnerStats.myBookings();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
 
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small("No check-ins yet. New bookings appear here as they come in.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
+
+        int shown = 0;
+        for (BookingModel b : mine) {
+            if (shown >= 5) break;
+            String who = (b.getPlayerName() == null ? "Player" : b.getPlayerName())
+                    + " • " + (b.getVenueName() == null ? "Venue" : b.getVenueName());
+            card.getChildren().add(checkinRow(safe(b.getTimeSlot()), who));
+            shown++;
+        }
         return card;
     }
 
@@ -187,16 +251,22 @@ public class PartnerBookingsView extends VBox implements Runnable {
 
     private VBox venueSplitCard() {
         VBox card = PremiumUI.card();
+        card.getChildren().add(PremiumUI.title("Bookings By Venue", 20));
 
-        Label title = PremiumUI.title("Bookings By Venue", 20);
+        LinkedHashMap<String, Integer> share = PartnerStats.shareByVenue();
+        if (share.isEmpty()) {
+            Label empty = PremiumUI.small("Booking split by venue appears once bookings exist.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
 
-        card.getChildren().addAll(
-                title,
-                splitRow("Turf Arena Baner", 46, "#3fb950"),
-                splitRow("Greenfield Cricket Hub", 33, "#58a6ff"),
-                splitRow("Smash Point Kothrud", 21, "#d29922")
-        );
-
+        String[] colors = {"#3fb950", "#58a6ff", "#a371f7", "#d29922"};
+        int i = 0;
+        for (var e : share.entrySet()) {
+            card.getChildren().add(splitRow(e.getKey(), e.getValue(), colors[i % colors.length]));
+            i++;
+        }
         return card;
     }
 

@@ -2,8 +2,16 @@ package com.sport.view.CoachView;
 
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.HomeView;
+import com.sport.controller.CoachController.CoachController;
+import com.sport.controller.CoachController.CoachStats;
+import com.sport.controller.PlayerController.BookingController;
+import com.sport.dao.NotificationDao.NotificationDao;
+import com.sport.model.CoachModel.CoachModel;
+import com.sport.model.PlayerModel.BookingModel;
+import com.sport.model.SlotModel.SlotModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
+import com.sport.view.Shared.ConsoleNotificationsView;
 import com.sport.view.Shared.HelpSupportView;
 import com.sport.view.Shared.TournamentOrganizerView;
 import com.sport.view.Shared.PremiumUI;
@@ -35,8 +43,11 @@ public class CoachMainLayout implements Runnable {
     private Button btnAvailability;
     private Button btnEarnings;
     private Button btnKyc;
+    private Button btnProfile;
     private Button btnHelp;
     private Button btnTournaments;
+    private Button btnNotifications;
+    private Button topBell;
 
     public CoachMainLayout() {
         this("DASHBOARD");
@@ -74,13 +85,36 @@ public class CoachMainLayout implements Runnable {
         sectionTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 19));
         sectionTitle.setStyle("-fx-text-fill: #e6edf3;");
 
+        topBell = bellButton();
+
         bar.getChildren().addAll(
                 sectionTitle,
                 PremiumUI.spacer(),
+                topBell,
                 PremiumUI.badge("COACH • " + AppSession.getDisplayName().toUpperCase(), COACH_ACCENT),
                 logoutButton()
         );
         return bar;
+    }
+
+    /** Bell with an unread count; opens the console notification center. */
+    private Button bellButton() {
+        int unread = NotificationDao.unreadCount("COACH", AppSession.getEmail());
+        Button bell = new Button(unread > 0 ? "🔔 " + unread : "🔔");
+        bell.setMnemonicParsing(false);
+        bell.setStyle(
+                "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#21262d") + ";" +
+                "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
+                "-fx-border-color: " + (unread > 0 ? "#f39c12" : "#30363d") + ";" +
+                "-fx-font-family: 'Segoe UI';" +
+                "-fx-font-size: 13px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 8 14;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-cursor: hand;");
+        bell.setOnAction(e -> showPage(new ConsoleNotificationsView("COACH"), btnNotifications, "Notifications"));
+        return bell;
     }
 
     private ScrollPane buildSidebar() {
@@ -107,8 +141,10 @@ public class CoachMainLayout implements Runnable {
         btnAvailability = navButton("🕒", "Availability", () -> showPage(new CoachAvailabilityView(), btnAvailability, "Availability"));
         btnEarnings = navButton("💼", "Earnings & Payouts", () -> showPage(new CoachEarningsView(), btnEarnings, "Earnings & Payouts"));
         btnKyc = navButton("📝", "KYC Verification", () -> new CoachKYCFormView().run());
+        btnProfile = navButton("👤", "My Profile", () -> new com.sport.view.Homepage.ProfileView().run());
         btnHelp = navButton("🎧", "Help & Support", () -> showPage(new HelpSupportView("COACH"), btnHelp, "Help & Support"));
         btnTournaments = navButton("🏆", "Organize Tournament", () -> showPage(new TournamentOrganizerView("COACH"), btnTournaments, "Organize Tournament"));
+        btnNotifications = navButton("🔔", "Notifications", () -> showPage(new ConsoleNotificationsView("COACH"), btnNotifications, "Notifications"));
 
         Region gap = new Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
@@ -141,7 +177,7 @@ public class CoachMainLayout implements Runnable {
 
         sidebar.getChildren().addAll(
                 brand, tagline,
-                btnDashboard, btnSessions, btnStudents, btnAvailability, btnEarnings, btnKyc, btnHelp, btnTournaments,
+                btnDashboard, btnSessions, btnStudents, btnAvailability, btnEarnings, btnKyc, btnProfile, btnHelp, btnTournaments, btnNotifications,
                 gap, sessionCard, back, logoutSide
         );
 
@@ -210,7 +246,9 @@ public class CoachMainLayout implements Runnable {
     }
 
     private void select(String page) {
-        if ("TOURNAMENTS".equals(page)) {
+        if ("NOTIFICATIONS".equals(page)) {
+            showPage(new ConsoleNotificationsView("COACH"), btnNotifications, "Notifications");
+        } else if ("TOURNAMENTS".equals(page)) {
             showPage(new TournamentOrganizerView("COACH"), btnTournaments, "Organize Tournament");
         } else if ("HELP".equals(page)) {
             showPage(new HelpSupportView("COACH"), btnHelp, "Help & Support");
@@ -262,7 +300,7 @@ public class CoachMainLayout implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("COACH WORKSPACE", COACH_ACCENT),
-                PremiumUI.badge("THIS WEEK • 7 SESSIONS", PremiumUI.BLUE),
+                PremiumUI.badge("BOOKED SESSIONS • " + liveSessionCount(), PremiumUI.BLUE),
                 PremiumUI.badge("PUNE NETWORK", PremiumUI.GOLD)
         );
 
@@ -273,15 +311,7 @@ public class CoachMainLayout implements Runnable {
 
         content.getChildren().addAll(badges, title, subtitle);
 
-        HBox stats = new HBox(16);
-        stats.getChildren().addAll(
-                PremiumUI.statCard("7", "Sessions this week", PremiumUI.BLUE),
-                PremiumUI.statCard("12", "Athletes enrolled", PremiumUI.GREEN),
-                PremiumUI.statCard("22", "Coaching hours", PremiumUI.PURPLE),
-                PremiumUI.statCard("₹4,800", "Earned this month", PremiumUI.GOLD),
-                PremiumUI.statCard("91%", "Avg attendance", PremiumUI.GREEN)
-        );
-        content.getChildren().add(stats);
+        content.getChildren().add(liveStatsRow());
 
         HBox body = new HBox(22);
         body.setAlignment(Pos.TOP_LEFT);
@@ -300,20 +330,109 @@ public class CoachMainLayout implements Runnable {
         return content;
     }
 
+    private int liveSessionCount() {
+        try {
+            ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentCoach();
+            return mine == null ? 0 : mine.size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Live stat cards computed from the coach's actual booked sessions. */
+    private HBox liveStatsRow() {
+        ArrayList<BookingModel> sessions = new ArrayList<>();
+        try {
+            ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentCoach();
+            if (mine != null) {
+                sessions = mine;
+            }
+        } catch (Exception e) {
+            sessions = new ArrayList<>();
+        }
+
+        int sessionCount = sessions.size();
+        int athletes = 0;
+        int hours = 0;
+        long earned = 0;
+        int paid = 0;
+        for (BookingModel b : sessions) {
+            athletes += Math.max(1, b.getPlayerCount());
+            hours += Math.max(1, b.getDurationHours());
+            earned += b.getAmount();
+            String ps = b.getPaymentStatus();
+            if (ps == null || !ps.toLowerCase().contains("unpaid")) {
+                paid++;
+            }
+        }
+
+        String ratingLabel = CoachStats.ratingLabel();
+        String ratingCard = ratingLabel.equals("New") ? "New" : ratingLabel + " ★";
+
+        HBox stats = new HBox(16);
+        stats.getChildren().addAll(
+                PremiumUI.statCard(String.valueOf(sessionCount), "Booked sessions", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(athletes), "Athletes coached", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(hours), "Coaching hours", PremiumUI.PURPLE),
+                PremiumUI.statCard("₹" + earned, "Session earnings", PremiumUI.GOLD),
+                PremiumUI.statCard(ratingCard,
+                        "Coach rating" + (sessionCount > 0 ? " • " + paid + " paid" : ""), PremiumUI.GREEN)
+        );
+        return stats;
+    }
+
+    /** The coach's real rating, or 0 when none yet (never a fabricated 4.8). */
+    private double currentCoachRating() {
+        try {
+            String email = AppSession.getEmail();
+            String name = AppSession.getDisplayName();
+            for (CoachModel c : CoachController.getAllCoaches()) {
+                if ((email != null && !email.isBlank() && email.equalsIgnoreCase(c.getEmail()))
+                        || (name != null && !name.isBlank() && name.equalsIgnoreCase(c.getName()))) {
+                    return c.getRating();
+                }
+            }
+        } catch (Exception e) {
+            // fall through to 0
+        }
+        return 0;
+    }
+
     private VBox todayCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Today's Sessions", "Full week →", () -> new CoachSessionsView().run());
+        HBox header = PremiumUI.sectionHeader("Recent Booked Sessions", "All sessions →", () -> new CoachSessionsView().run());
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                miniSession("🏸", "Badminton Smash & Agility", "Smash Point Court 2 • 07:00 AM", "6 / 8", "#3fb950"),
-                miniSession("⚽", "Evening Football Drill", "Greenfield Field 1 • 05:30 PM", "12 / 16", "#3fb950"),
-                miniSession("🎥", "Video Review • 1-on-1", "Online • 09:00 PM", "1 / 1", "#58a6ff")
-        );
+        ArrayList<BookingModel> mine = CoachStats.mySessions();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
+
+        int shown = 0;
+        for (BookingModel b : mine) {
+            if (shown >= 4) break;
+            String who = b.getPlayerName() == null ? "Player" : b.getPlayerName();
+            String meta = safe(b.getSport()) + " • " + safe(b.getBookingDate()) + " • " + safe(b.getTimeSlot());
+            String reg = Math.max(1, b.getPlayerCount()) + " player(s)";
+            list.getChildren().add(miniSession("🧑‍🏫", who, meta, reg, "#a371f7"));
+            shown++;
+        }
+
+        if (shown == 0) {
+            Label empty = PremiumUI.small("No session bookings yet. When a player books a session it appears here instantly.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        }
 
         card.getChildren().addAll(header, list);
         return card;
+    }
+
+    private static String safe(String v) {
+        return v == null || v.trim().isEmpty() ? "—" : v;
     }
 
     private VBox miniSession(String icon, String name, String meta, String reg, String color) {
@@ -340,14 +459,31 @@ public class CoachMainLayout implements Runnable {
     private VBox leadersCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Attendance Leaders", "All athletes →", () -> new CoachStudentsView().run());
+        HBox header = PremiumUI.sectionHeader("Recent Athletes", "Student progress →", () -> new CoachStudentsView().run());
 
-        card.getChildren().addAll(
-                header,
-                leaderRow("🥇", "Sneha Rane", "95% attendance", "#3fb950"),
-                leaderRow("🥈", "Ishita Kulkarni", "92% attendance", "#58a6ff"),
-                leaderRow("🥉", "Kavya Iyer", "90% attendance", "#d29922")
-        );
+        ArrayList<BookingModel> mine = CoachStats.mySessions();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
+
+        VBox list = new VBox(8);
+        int shown = 0;
+        for (BookingModel b : mine) {
+            if (shown >= 4) break;
+            String who = b.getPlayerName() == null ? "Player" : b.getPlayerName();
+            String stat = safe(b.getSport()) + " • " + Math.max(1, b.getPlayerCount()) + " booking(s)";
+            list.getChildren().add(leaderRow("🧑‍🎓", who, stat, "#a371f7"));
+            shown++;
+        }
+        if (shown == 0) {
+            Label empty = PremiumUI.small("No athletes yet — they appear here as soon as they book.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        }
+
+        card.getChildren().addAll(header, list);
         return card;
     }
 
@@ -378,19 +514,41 @@ public class CoachMainLayout implements Runnable {
     private VBox nextSessionCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Next Session", 20);
+        Label title = PremiumUI.title("Latest Booked Session", 20);
 
-        Label name = PremiumUI.title("Evening Football Drill", 18);
-        Label meta = PremiumUI.small("Greenfield Field 1 • 05:30 PM – 07:00 PM");
-        Label status = PremiumUI.badge("CONFIRMED • 12 / 16 REGISTERED", "#3fb950");
+        ArrayList<BookingModel> mine = CoachStats.mySessions();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
 
-        Label plan = PremiumUI.subtitle("Planned focus: pressing triggers, third-man runs and finishing under fatigue.");
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.subtitle("No sessions booked yet. Publish slots from Availability so players can book.");
+            empty.setWrapText(true);
+
+            Button open = PremiumUI.primaryButton("Manage Availability");
+            open.setMaxWidth(Double.MAX_VALUE);
+            open.setOnAction(e -> new CoachAvailabilityView().run());
+
+            card.getChildren().addAll(title, empty, open);
+            return card;
+        }
+
+        BookingModel b = mine.get(0);
+        Label name = PremiumUI.title((b.getPlayerName() == null ? "Player" : b.getPlayerName())
+                + " • " + safe(b.getSport()), 18);
+        Label meta = PremiumUI.small(safe(b.getBookingDate()) + " • " + safe(b.getTimeSlot())
+                + " • " + Math.max(1, b.getPlayerCount()) + " player(s)");
+        Label status = PremiumUI.badge(
+                (b.getPaymentStatus() == null ? "PAID" : b.getPaymentStatus().toUpperCase())
+                        + " • ₹" + b.getAmount(), "#3fb950");
 
         Button open = PremiumUI.primaryButton("Open Session Center");
         open.setMaxWidth(Double.MAX_VALUE);
         open.setOnAction(e -> new CoachSessionsView().run());
 
-        card.getChildren().addAll(title, name, meta, status, plan, open);
+        card.getChildren().addAll(title, name, meta, status, open);
         return card;
     }
 
@@ -413,14 +571,30 @@ public class CoachMainLayout implements Runnable {
     private VBox focusCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("This Week's Focus", 20);
+        Label title = PremiumUI.title("Your Published Slots", 20);
 
-        card.getChildren().addAll(
-                title,
-                focusRow("State trials prep", "Ishita • scrimmages on Tue & Sat", "#a371f7"),
-                focusRow("Finishing block", "Striker squad • Wed & Sat", "#3fb950"),
-                focusRow("Recovery week", "Friday mobility + Sunday video review", "#d29922")
-        );
+        ArrayList<SlotModel> slots = CoachStats.mySlots();
+        if (slots.isEmpty()) {
+            Label empty = PremiumUI.subtitle("No slots published yet. Open availability to broadcast a slot to every player.");
+            empty.setWrapText(true);
+            Button add = PremiumUI.blueButton("Publish a Slot");
+            add.setMaxWidth(Double.MAX_VALUE);
+            add.setOnAction(e -> new CoachAvailabilityView().run());
+            card.getChildren().addAll(title, empty, add);
+            return card;
+        }
+
+        int shown = 0;
+        for (SlotModel s : slots) {
+            if (shown >= 3) break;
+            String sport = s.getSport() == null || s.getSport().isBlank() ? "Coaching" : s.getSport();
+            String desc = safe(s.getDate()) + " • " + safe(s.getTimeSlot()) + " • " + safe(s.getDuration());
+            card.getChildren().add(focusRow(sport + " slot", desc, "#a371f7"));
+            shown++;
+        }
+        if (slots.size() > shown) {
+            card.getChildren().add(PremiumUI.small("+ " + (slots.size() - shown) + " more published slot(s)."));
+        }
         return card;
     }
 

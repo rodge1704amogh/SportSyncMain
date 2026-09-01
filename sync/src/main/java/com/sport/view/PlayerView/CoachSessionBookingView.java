@@ -1,5 +1,6 @@
 package com.sport.view.PlayerView;
 
+import com.sport.controller.PlayerController.BookingController;
 import com.sport.view.Homepage.CoachProfileView;
 import com.sport.view.Homepage.Footer;
 import com.sport.view.Homepage.Homepage;
@@ -24,6 +25,10 @@ public class CoachSessionBookingView implements Runnable {
     private final String sport;
     private final double rating;
     private final int basePrice;
+
+    private DatePicker coachDatePicker;
+    private ComboBox<String> coachTimeBox;
+    private Label slotStatusLabel;
 
     public CoachSessionBookingView(int coachId, String coachName, String sport, double rating, int basePrice) {
         this.coachId = coachId;
@@ -78,15 +83,14 @@ public class CoachSessionBookingView implements Runnable {
         HBox row = new HBox(22);
         row.setAlignment(Pos.CENTER_LEFT);
 
-        Label avatar = new Label(getInitials(coachName));
-        avatar.setAlignment(Pos.CENTER);
-        avatar.setPrefSize(86, 86);
-        avatar.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
-        avatar.setStyle(
+        String coachPhoto = com.sport.controller.CoachController.CoachController.avatarForCoachId(coachId);
+        String initialsStyle =
                 "-fx-background-color: linear-gradient(to bottom right, #1f6feb, #8957e5);" +
                 "-fx-text-fill: white;" +
-                "-fx-background-radius: 50px;"
-        );
+                "-fx-background-radius: 50px;" +
+                "-fx-font-size: 28px; -fx-font-weight: bold;";
+        javafx.scene.layout.StackPane avatar = com.sport.util.ImageUtil.circularAvatarOrInitials(
+                coachPhoto, getInitials(coachName), 86, initialsStyle);
 
         VBox text = new VBox(10);
 
@@ -140,6 +144,26 @@ public class CoachSessionBookingView implements Runnable {
 
         DatePicker datePicker = new DatePicker(LocalDate.now().plusDays(1));
         styleInput(datePicker);
+        this.coachDatePicker = datePicker;
+        // Block past dates and roll over automatically each new day.
+        datePicker.setDayCellFactory(p -> new javafx.scene.control.DateCell() {
+            @Override
+            public void updateItem(LocalDate d, boolean empty) {
+                super.updateItem(d, empty);
+                if (d != null && d.isBefore(LocalDate.now())) {
+                    setDisable(true);
+                    setStyle("-fx-background-color: #21262d; -fx-text-fill: #6b7280;");
+                }
+            }
+        });
+        datePicker.showingProperty().addListener((obs, was, showing) -> {
+            if (Boolean.TRUE.equals(showing)) {
+                LocalDate now = LocalDate.now();
+                if (datePicker.getValue() == null || datePicker.getValue().isBefore(now)) {
+                    datePicker.setValue(now.plusDays(1));
+                }
+            }
+        });
 
         ComboBox<String> sessionType = new ComboBox<>();
         sessionType.getItems().addAll(
@@ -153,15 +177,12 @@ public class CoachSessionBookingView implements Runnable {
         styleInput(sessionType);
 
         ComboBox<String> timeSlot = new ComboBox<>();
-        timeSlot.getItems().addAll(
-                "06:00 AM - 07:00 AM",
-                "07:00 AM - 08:00 AM",
-                "05:00 PM - 06:00 PM",
-                "06:00 PM - 07:00 PM",
-                "07:00 PM - 08:00 PM"
-        );
-        timeSlot.setPromptText("Select time slot");
         styleInput(timeSlot);
+        this.coachTimeBox = timeSlot;
+        refreshCoachSlots(); // populates items, marking booked slots as disabled
+
+        // When the selected slot shows "(Booked)", ignore it.
+        timeSlot.setPromptText("Select time slot");
 
         ComboBox<Integer> duration = new ComboBox<>();
         duration.getItems().addAll(1, 2, 3);
@@ -212,6 +233,11 @@ public class CoachSessionBookingView implements Runnable {
         form.add(label("Time Slot"), 0, 2);
         form.add(timeSlot, 1, 2);
 
+        this.slotStatusLabel = new Label("Pick a date to see this coach's published hours.");
+        slotStatusLabel.setWrapText(true);
+        slotStatusLabel.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+        form.add(slotStatusLabel, 1, 8);
+
         form.add(label("Duration"), 0, 3);
         form.add(duration, 1, 3);
 
@@ -244,7 +270,10 @@ public class CoachSessionBookingView implements Runnable {
 
         Runnable refresh = () -> updateSummary(summary, total, datePicker, sessionType, timeSlot, duration, level, focus, players);
 
-        datePicker.valueProperty().addListener((obs, oldVal, newVal) -> refresh.run());
+        datePicker.valueProperty().addListener((obs, oldVal, newVal) -> {
+            refreshCoachSlots();
+            refresh.run();
+        });
         sessionType.valueProperty().addListener((obs, oldVal, newVal) -> refresh.run());
         timeSlot.valueProperty().addListener((obs, oldVal, newVal) -> refresh.run());
         duration.valueProperty().addListener((obs, oldVal, newVal) -> refresh.run());
@@ -280,14 +309,40 @@ public class CoachSessionBookingView implements Runnable {
                 return;
             }
 
-            int amount = calculateAmount(duration.getValue(), players.getValue());
             String date = datePicker.getValue().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"));
+
+            // Slot lock: the hour must be a slot the COACH PUBLISHED, and free.
+            String baseSlot = timeSlot.getValue() == null ? ""
+                    : timeSlot.getValue().replace("(Booked)", "").trim();
+
+            boolean isPublished = false;
+            for (com.sport.model.SlotModel.SlotModel s
+                    : com.sport.controller.SlotController.SlotController.getCoachSlotsForDate(coachName, date)) {
+                String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
+                if (range.equalsIgnoreCase(baseSlot.trim())) {
+                    isPublished = true;
+                    break;
+                }
+            }
+            if (!isPublished) {
+                message.setText("Please pick a booking hour the coach has published.");
+                refreshCoachSlots();
+                return;
+            }
+
+            if (BookingController.isCoachSlotBooked(coachName, date, baseSlot)) {
+                message.setText("That session was just booked. Please pick another time slot.");
+                refreshCoachSlots();
+                return;
+            }
+
+            int amount = calculateAmount(duration.getValue(), players.getValue());
 
             new PaymentView(
                     "Coach Session • " + coachName,
                     sport + " Coaching • " + sessionType.getValue(),
                     date,
-                    timeSlot.getValue(),
+                    baseSlot,
                     duration.getValue(),
                     players.getValue(),
                     amount,
@@ -299,9 +354,111 @@ public class CoachSessionBookingView implements Runnable {
 
         section.getChildren().addAll(title, subtitle, form, summaryBox);
 
+        refreshCoachSlots(); // populate published hours + status for the default date
         refresh.run();
 
         return section;
+    }
+
+    /**
+     * Rebuilds the time-slot dropdown strictly from the hours the COACH has
+     * PUBLISHED for the selected date (SlotController). Hours the coach never
+     * published are not offered at all, and already-booked published hours are
+     * shown as "(Booked)" and disabled. When the coach has published nothing
+     * for that date the dropdown is empty and booking is blocked.
+     */
+    private void refreshCoachSlots() {
+        if (coachTimeBox == null) {
+            return;
+        }
+
+        String date = null;
+        if (coachDatePicker != null && coachDatePicker.getValue() != null) {
+            date = coachDatePicker.getValue().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"));
+        }
+
+        coachTimeBox.getItems().clear();
+        String current = coachTimeBox.getValue();
+
+        java.util.List<com.sport.model.SlotModel.SlotModel> published =
+                (date == null) ? java.util.Collections.emptyList()
+                        : com.sport.controller.SlotController.SlotController.getCoachSlotsForDate(coachName, date);
+
+        for (com.sport.model.SlotModel.SlotModel s : published) {
+            String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
+            boolean booked = BookingController.isCoachSlotBooked(coachName, date, range);
+            coachTimeBox.getItems().add(booked ? range + "  (Booked)" : range);
+        }
+
+        coachTimeBox.setCellFactory(lv -> new ListCell<String>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setDisable(false);
+                    return;
+                }
+                setText(item);
+                if (item.contains("(Booked)")) {
+                    setDisable(true);
+                    setStyle("-fx-text-fill: #6b7280;");
+                } else {
+                    setStyle(null);
+                }
+            }
+        });
+
+        // Keep a valid (published, non-booked) selection.
+        if (current != null && !current.contains("(Booked)")
+                && coachTimeBox.getItems().contains(current)) {
+            coachTimeBox.setValue(current);
+        } else if (coachTimeBox.getItems().stream().anyMatch(s -> !s.contains("(Booked)"))) {
+            String first = coachTimeBox.getItems().stream()
+                    .filter(s -> !s.contains("(Booked)")).findFirst().orElse(null);
+            coachTimeBox.setValue(first);
+        } else {
+            coachTimeBox.setValue(null);
+        }
+
+        updateSlotStatus(published, date);
+    }
+
+    /** Shows the player an honest availability state for the chosen date. */
+    private void updateSlotStatus(java.util.List<com.sport.model.SlotModel.SlotModel> published, String date) {
+        if (slotStatusLabel == null) {
+            return;
+        }
+        boolean coachHasAny = com.sport.controller.SlotController.SlotController.coachHasAnySlots(coachName);
+
+        if (published.isEmpty()) {
+            coachTimeBox.setPromptText("No slots available");
+            coachTimeBox.setDisable(true);
+            if (!coachHasAny) {
+                slotStatusLabel.setText("This coach hasn't published any booking hours yet. Please check back later.");
+            } else if (date == null) {
+                slotStatusLabel.setText("Pick a date to see this coach's published hours.");
+            } else {
+                slotStatusLabel.setText("No slots published on this date. All published hours are booked — try another date.");
+            }
+            slotStatusLabel.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            slotStatusLabel.setWrapText(true);
+        } else {
+            long open = published.stream()
+                    .filter(s -> !BookingController.isCoachSlotBooked(coachName, date,
+                            com.sport.controller.SlotController.SlotController.slotRangeLabel(s)))
+                    .count();
+            coachTimeBox.setDisable(false);
+            coachTimeBox.setPromptText("Select time slot");
+            if (open <= 0) {
+                slotStatusLabel.setText("All published hours on this date are booked. Try another date.");
+                slotStatusLabel.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            } else {
+                slotStatusLabel.setText(open + " published hour(s) available on " + date + ".");
+                slotStatusLabel.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+            }
+            slotStatusLabel.setWrapText(true);
+        }
     }
 
     private VBox coachSnapshot() {

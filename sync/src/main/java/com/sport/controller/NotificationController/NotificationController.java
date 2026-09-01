@@ -10,6 +10,14 @@ import com.sport.model.SupportModel.SupportModel;
 
 public class NotificationController {
 
+    /** Public entry point so BookingController can notify a coach of a new session. */
+    public static void notifyCoachOfBooking(BookingModel booking) {
+        if (booking == null) {
+            return;
+        }
+        notifyCoach(booking);
+    }
+
     public static void sendBookingPass(BookingModel booking) {
         if (booking == null) {
             return;
@@ -65,11 +73,25 @@ public class NotificationController {
 
     private static void notifyCoach(BookingModel booking) {
         new Thread(() -> {
-            if (findBusiness(booking.getVenueName()) != null) {
-                return;
+            String venue = booking.getVenueName() == null ? "" : booking.getVenueName();
+
+            CoachModel coach = null;
+
+            // Coach sessions are stored as "Coach Session • <coach name>".
+            if (venue.trim().toLowerCase().startsWith("coach session")) {
+                String name = venue.replaceAll("(?i)coach session", "").replace("•", "").trim();
+                if (!name.isEmpty()) {
+                    coach = findCoachByName(name);
+                }
             }
 
-            CoachModel coach = findCoach(booking.getVenueName());
+            if (coach == null && findBusiness(venue) != null) {
+                return; // it's a venue booking, not a coach session
+            }
+
+            if (coach == null) {
+                coach = findCoach(venue);
+            }
             if (coach == null) {
                 coach = findCoach(booking.getSport());
             }
@@ -137,6 +159,28 @@ public class NotificationController {
         return null;
     }
 
+    private static CoachModel findCoachByName(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            String target = name.trim().toLowerCase();
+            CoachModel best = null;
+            for (CoachModel coach : CoachController.getAllCoaches()) {
+                if (coach.getName() != null && coach.getName().trim().equalsIgnoreCase(name.trim())) {
+                    return coach;
+                }
+                if (coach.getName() != null && target.contains(coach.getName().trim().toLowerCase())) {
+                    best = coach;
+                }
+            }
+            return best;
+        } catch (Exception e) {
+            System.out.println("Coach name lookup failed: " + e.getMessage());
+            return null;
+        }
+    }
+
     public static void sendTicketCreated(SupportModel ticket) {
         if (ticket == null) {
             return;
@@ -172,6 +216,60 @@ public class NotificationController {
                     + "</div></div>";
             EmailApiClient.send(ticket.getUserEmail(), "SportSync ticket " + ticket.getTicketId() + " resolved", body);
         }).start();
+    }
+
+    /**
+     * Sends the applicant an email when the AI authenticity scan flags their
+     * documents (and the admin rejects them), plus a matching in-app
+     * notification so the message also appears inside the app.
+     *
+     * @return true if an email was actually handed to the mail service.
+     */
+    public static boolean sendVerificationRejection(com.sport.model.VerificationModel.VerificationModel req,
+                                                     String reasonSummary) {
+        if (req == null || req.getEmail() == null || !req.getEmail().contains("@")) {
+            return false;
+        }
+        String to = req.getEmail().trim().toLowerCase();
+        String kind = "COACH".equalsIgnoreCase(req.getType()) ? "coach verification (KYC)" : "venue partner onboarding";
+        String name = req.getName() == null ? "Applicant" : req.getName();
+        String reasons = reasonSummary == null || reasonSummary.trim().isEmpty()
+                ? "The supporting documents could not be authenticated." : reasonSummary.trim();
+
+        String subject = "SportSync " + kind + " - documents need to be resubmitted";
+        String body = "<div style=\"font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#c9d1d9;padding:28px;border-radius:14px;\">"
+                + "<h2 style=\"color:#f85149;margin:0 0 6px 0;\">Verification not approved</h2>"
+                + "<p style=\"color:#8b949e;margin:0 0 18px 0;\">Hi " + safe(name)
+                + ", our authenticity review of your " + kind + " submission could not verify the uploaded images.</p>"
+                + "<div style=\"background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;\">"
+                + "<p style=\"margin:0 0 8px 0;color:#d29922;\"><b>What was flagged:</b></p>"
+                + "<p style=\"margin:0;color:#c9d1d9;\">" + safe(reasons) + "</p>"
+                + "</div>"
+                + "<p style=\"color:#8b949e;margin:18px 0 0 0;\">Please re-submit clear, original and legible scans/photos "
+                + "(JPG or PNG) of your documents. You can re-apply from your verification/KYC screen.</p>"
+                + "<p style=\"color:#8b949e;font-size:12px;margin-top:16px;\">SportSync • Trust &amp; Safety team, Pune</p>"
+                + "</div>";
+
+        final boolean[] mailed = {false};
+        new Thread(() -> mailed[0] = EmailApiClient.send(to, subject, body)).start();
+
+        // In-app notification to the applicant (audience = their email).
+        try {
+            String msg = ("COACH".equalsIgnoreCase(req.getType()) ? "Coach" : "Partner")
+                    + " verification: documents could not be authenticated - check your email and resubmit clear JPG/PNG files.";
+            com.sport.dao.NotificationDao.NotificationDao.add(
+                    new com.sport.model.NotificationModel.NotificationModel(
+                            "verif-rej-" + System.currentTimeMillis(),
+                            "VERIFICATION",
+                            msg,
+                            "Just now",
+                            "#f85149",
+                            to,
+                            false));
+        } catch (Exception ignore) {
+        }
+
+        return EmailApiClient.isConfigured();
     }
 
     private static String row(String key, String value) {

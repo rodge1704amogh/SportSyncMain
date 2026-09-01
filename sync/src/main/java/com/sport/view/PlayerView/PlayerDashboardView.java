@@ -103,15 +103,11 @@ public class PlayerDashboardView implements Runnable {
         HBox row = new HBox(24);
         row.setAlignment(Pos.CENTER_LEFT);
 
-        Label avatar = new Label(getInitials(AppSession.getDisplayName()));
-        avatar.setAlignment(Pos.CENTER);
-        avatar.setPrefSize(86, 86);
-        avatar.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
-        avatar.setStyle(
-                "-fx-background-color: linear-gradient(to bottom right, #238636, #1f6feb);" +
-                "-fx-text-fill: white;" +
-                "-fx-background-radius: 50px;"
-        );
+        StackPane avatar = com.sport.util.ImageUtil.circularAvatarOrInitials(
+                currentPlayerAvatar(), getInitials(AppSession.getDisplayName()), 86,
+                "-fx-background-color: linear-gradient(to bottom right, #238636, #1f6feb);"
+                        + "-fx-text-fill: white; -fx-background-radius: 50px;"
+                        + "-fx-font-size: 28px; -fx-font-weight: bold;");
 
         VBox text = new VBox(10);
         text.setPrefWidth(690);
@@ -175,26 +171,25 @@ public class PlayerDashboardView implements Runnable {
     private HBox metricsSection() {
         ArrayList<BookingModel> bookings = getPlayerBookings();
 
-        int confirmed = 0;
         int paidAmount = 0;
 
         for (BookingModel booking : bookings) {
             if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
-                confirmed++;
                 paidAmount += booking.getAmount();
             }
         }
 
-        int rewardPoints = 420 + (confirmed * 40);
-        int matchesPlayed = 18 + confirmed;
+        int rewardPoints = com.sport.controller.PlayerController.PlayerStats.rewardPoints();
+        int played = com.sport.controller.PlayerController.PlayerStats.sessionsPlayed();
+        int upcoming = com.sport.controller.PlayerController.PlayerStats.upcomingSessions();
 
         HBox row = new HBox(16);
         row.getChildren().addAll(
                 PremiumUI.statCard(String.valueOf(bookings.size()), "Total bookings", PremiumUI.BLUE),
-                PremiumUI.statCard(String.valueOf(confirmed), "Confirmed passes", PremiumUI.GREEN),
-                PremiumUI.statCard("₹" + paidAmount, "Paid booking value", PremiumUI.PURPLE),
-                PremiumUI.statCard(String.valueOf(rewardPoints), "Reward points", PremiumUI.GOLD),
-                PremiumUI.statCard(String.valueOf(matchesPlayed), "Matches played", PremiumUI.GREEN)
+                PremiumUI.statCard(String.valueOf(played), "Sessions played", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(upcoming), "Upcoming sessions", PremiumUI.PURPLE),
+                PremiumUI.statCard("₹" + paidAmount, "Paid booking value", "#2d9cdb"),
+                PremiumUI.statCard(String.valueOf(rewardPoints), "Reward points", PremiumUI.GOLD)
         );
 
         return row;
@@ -228,16 +223,41 @@ public class PlayerDashboardView implements Runnable {
     private VBox recommendedVenuesSection() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Recommended For You", "Explore →", () -> new ExploreView().run());
+        HBox header = PremiumUI.sectionHeader("Recommended For You", "Explore all →", () -> new ExploreView().run());
 
-        HBox venues = new HBox(16);
-        venues.getChildren().addAll(
-                recommendedVenueCard(1, "Turf Arena Baner", "Football • Box Cricket", "₹900/hr", "2.4 km", "/assets/images/download-1.jpg"),
-                recommendedVenueCard(2, "Smash Point Kothrud", "Badminton", "₹400/hr", "4.1 km", "/assets/images/images-7.jpg"),
-                recommendedVenueCard(3, "Greenfield Cricket Hub", "Cricket Nets", "₹1,200/hr", "8.6 km", "/assets/images/images-4.jpg")
-        );
+        // Real venues (seeded + approved partners), uploaded photo preferred.
+        // Show up to 6; the player taps "Explore all" for the full catalog.
+        java.util.List<com.sport.model.VenueModel.VenueModel> all =
+                com.sport.controller.VenueController.VenueController.getAllVenues();
 
-        card.getChildren().addAll(header, venues);
+        FlowPane venues = new FlowPane(16, 16);
+        venues.setAlignment(Pos.CENTER_LEFT);
+
+        int shown = 0;
+        for (com.sport.model.VenueModel.VenueModel v : all) {
+            if (shown >= 6) {
+                break;
+            }
+            java.util.List<String> photos = com.sport.controller.VenueController.VenueController.photosFor(v);
+            String photo = photos.isEmpty() ? null : photos.get(0);
+            String price = v.getPrice() > 0 ? ("₹" + v.getPrice() + "/hr") : "New";
+            String area = (v.getArea() == null || v.getArea().trim().isEmpty()) ? "Pune" : v.getArea();
+            venues.getChildren().add(
+                    recommendedVenueCard(v.getId(), v.getName(), v.getSport(), price, area,
+                            photo, com.sport.view.Shared.VenueImages.pathForSport(v.getSport())));
+            shown++;
+        }
+
+        if (shown == 0) {
+            Label empty = PremiumUI.subtitle("No venues yet — check back soon or open Explore.");
+            empty.setWrapText(true);
+            venues.getChildren().add(empty);
+        }
+
+        Button exploreMore = PremiumUI.ghostButton("Explore more venues →");
+        exploreMore.setOnAction(e -> new ExploreView().run());
+
+        card.getChildren().addAll(header, venues, exploreMore);
         return card;
     }
 
@@ -247,12 +267,40 @@ public class PlayerDashboardView implements Runnable {
         Label title = PremiumUI.title("Recent Activity Timeline", 22);
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                activityRow("Booking created", "You created a new booking through SportSync checkout.", "Just now", PremiumUI.GREEN),
-                activityRow("Payment completed", "Demo payment was marked as successful and booking pass was generated.", "Today", PremiumUI.BLUE),
-                activityRow("Coach marketplace viewed", "You explored certified coaches available in Pune.", "Today", PremiumUI.PURPLE),
-                activityRow("Reward points updated", "You earned points for recent booking activity.", "Yesterday", PremiumUI.GOLD)
-        );
+
+        ArrayList<BookingModel> bookings = getPlayerBookings();
+        bookings.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? (a.getBookingDate() == null ? "" : a.getBookingDate()) : a.getBookedAt();
+            String db = b.getBookedAt() == null ? (b.getBookingDate() == null ? "" : b.getBookingDate()) : b.getBookedAt();
+            return db.compareTo(da);
+        });
+
+        int shown = 0;
+        for (BookingModel b : bookings) {
+            if (shown >= 5) {
+                break;
+            }
+            String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+            boolean paid = pay.contains("PAID") || pay.contains("SUCCESS") || pay.contains("CONFIRM");
+            boolean coach = b.getVenueName() != null && b.getVenueName().toLowerCase().contains("coach session");
+
+            String t = paid ? "Booking confirmed" : "Booking created";
+            String what = b.getVenueName() == null ? "SportSync booking" : b.getVenueName();
+            String sport = b.getSport() == null || b.getSport().isBlank() ? "" : " • " + b.getSport();
+            String when = b.getBookingDate() == null || b.getBookingDate().isBlank()
+                    ? (b.getBookedAt() == null ? "" : b.getBookedAt()) : b.getBookingDate();
+            String desc = (coach ? "Coaching session at " : "Venue booking at ") + what + sport
+                    + (paid ? " • payment completed" : " • awaiting payment");
+
+            list.getChildren().add(activityRow(t, desc, when, paid ? PremiumUI.GREEN : PremiumUI.GOLD));
+            shown++;
+        }
+
+        if (shown == 0) {
+            Label empty = PremiumUI.subtitle("No activity yet. Book a venue or a coaching session and it appears here.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        }
 
         card.getChildren().addAll(title, list);
         return card;
@@ -264,15 +312,10 @@ public class PlayerDashboardView implements Runnable {
         HBox header = new HBox(12);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        Label avatar = new Label(getInitials(AppSession.getDisplayName()));
-        avatar.setAlignment(Pos.CENTER);
-        avatar.setPrefSize(52, 52);
-        avatar.setFont(Font.font("Segoe UI", FontWeight.BOLD, 18));
-        avatar.setStyle(
-                "-fx-background-color: #21262d;" +
-                "-fx-text-fill: #58a6ff;" +
-                "-fx-background-radius: 28px;"
-        );
+        StackPane avatar = com.sport.util.ImageUtil.circularAvatarOrInitials(
+                currentPlayerAvatar(), getInitials(AppSession.getDisplayName()), 52,
+                "-fx-background-color: #21262d; -fx-text-fill: #58a6ff;"
+                        + "-fx-background-radius: 28px; -fx-font-size: 18px; -fx-font-weight: bold;");
 
         VBox info = new VBox(4);
         Label name = PremiumUI.title(AppSession.getDisplayName(), 19);
@@ -281,13 +324,24 @@ public class PlayerDashboardView implements Runnable {
 
         header.getChildren().addAll(avatar, info);
 
-        card.getChildren().addAll(
-                header,
-                profileDetail("Preferred sport", "Football"),
-                profileDetail("Location", "Pune, Maharashtra"),
-                profileDetail("Member since", "2024"),
-                profileDetail("Account type", "Premium Demo")
-        );
+        ArrayList<BookingModel> myBookings = getPlayerBookings();
+        String favourite = mostBookedSport(myBookings);
+        int paidCount = 0;
+        for (BookingModel b : myBookings) {
+            String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+            String st = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            if (!st.contains("CANCEL") && (pay.contains("PAID") || pay.contains("SUCCESS") || pay.contains("CONFIRM"))) {
+                paidCount++;
+            }
+        }
+
+        card.getChildren().add(header);
+        card.getChildren().add(profileDetail("Preferred sport",
+                favourite == null ? "Not set yet" : favourite));
+        card.getChildren().add(profileDetail("Total bookings", String.valueOf(myBookings.size())));
+        card.getChildren().add(profileDetail("Confirmed sessions", String.valueOf(paidCount)));
+        card.getChildren().add(profileDetail("Reward points",
+                String.valueOf(com.sport.controller.PlayerController.PlayerStats.rewardPoints())));
 
         Button profileBtn = PremiumUI.primaryButton("Manage Profile");
         profileBtn.setMaxWidth(Double.MAX_VALUE);
@@ -319,24 +373,32 @@ public class PlayerDashboardView implements Runnable {
 
         Label title = PremiumUI.title("SportSync Rewards", 20);
 
-        int points = 420 + (getPlayerBookings().size() * 40);
+        // Points are earned only from real paid bookings (no seeded balance).
+        int points = com.sport.controller.PlayerController.PlayerStats.rewardPoints();
 
         Label pointsLabel = PremiumUI.title(points + " pts", 32);
         pointsLabel.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
 
-        Label desc = PremiumUI.subtitle("Earn points for bookings, tournament participation and coach sessions.");
+        Label desc = PremiumUI.subtitle("Earn 50 points per completed booking, plus 1 point for every ₹10 paid.");
 
         VBox progress = new VBox(6);
-        Label next = PremiumUI.small("Next milestone: 600 points unlocks priority booking badge.");
+
+        Label next;
+        Region fill = new Region();
+        fill.setStyle("-fx-background-color: " + PremiumUI.GOLD + "; -fx-background-radius: 10px;");
+
+        if (points >= 600) {
+            next = PremiumUI.small("✓ Priority booking badge unlocked (600 points).");
+            fill.setPrefWidth(300);
+        } else {
+            next = PremiumUI.small("Next milestone: " + (600 - points)
+                    + " points to unlock the priority booking badge.");
+            fill.setPrefWidth(Math.max(6, 300.0 * points / 600.0));
+        }
 
         HBox bar = new HBox();
         bar.setPrefHeight(10);
         bar.setStyle("-fx-background-color: #21262d; -fx-background-radius: 10px;");
-
-        Region fill = new Region();
-        fill.setPrefWidth(Math.min(300, points * 0.45));
-        fill.setStyle("-fx-background-color: " + PremiumUI.GOLD + "; -fx-background-radius: 10px;");
-
         bar.getChildren().add(fill);
         progress.getChildren().addAll(bar, next);
 
@@ -348,13 +410,38 @@ public class PlayerDashboardView implements Runnable {
         VBox card = PremiumUI.card();
 
         Label title = PremiumUI.title("Alerts & Reminders", 20);
+        card.getChildren().add(title);
 
-        card.getChildren().addAll(
-                title,
-                alertRow("Upcoming booking", "Carry your booking ID at venue check-in.", PremiumUI.GREEN),
-                alertRow("Coach slots open", "3 new badminton coaching slots available this weekend.", PremiumUI.BLUE),
-                alertRow("Tournament reminder", "Pune Turf Cup registrations closing soon.", PremiumUI.GOLD)
-        );
+        // Real notifications for the logged-in player (slot alerts, booking
+        // updates, etc.) - newest first. No fabricated reminders.
+        java.util.ArrayList<com.sport.model.NotificationModel.NotificationModel> notes =
+                new java.util.ArrayList<>();
+        try {
+            String email = AppSession.getEmail();
+            if (email != null && !email.isBlank()) {
+                notes.addAll(com.sport.dao.NotificationDao.NotificationDao.getForPlayer(email.trim()));
+            }
+        } catch (Exception ignore) {
+        }
+
+        int shown = 0;
+        for (com.sport.model.NotificationModel.NotificationModel n : notes) {
+            if (shown >= 3) {
+                break;
+            }
+            String head = n.getType() == null || n.getType().isBlank() ? "Update" : n.getType();
+            String body = n.getMessage() == null ? "" : n.getMessage();
+            String when = n.getTimeLabel() == null ? "" : n.getTimeLabel();
+            String color = n.getColor() == null ? PremiumUI.BLUE : n.getColor();
+            card.getChildren().add(alertRow(head + (when.isBlank() ? "" : "  •  " + when), body, color));
+            shown++;
+        }
+
+        if (shown == 0) {
+            Label empty = PremiumUI.subtitle("You're all caught up — no alerts right now.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+        }
 
         Button open = PremiumUI.ghostButton("Open Notification Center");
         open.setMaxWidth(Double.MAX_VALUE);
@@ -424,13 +511,16 @@ public class PlayerDashboardView implements Runnable {
         return box;
     }
 
-    private VBox recommendedVenueCard(int venueId, String name, String sport, String price, String distance, String imagePath) {
+    private VBox recommendedVenueCard(int venueId, String name, String sport, String price,
+                                      String area, String photoData, String fallbackPath) {
         VBox card = PremiumUI.card();
         card.setPrefWidth(225);
+        card.setMinWidth(200);
 
-        StackPane image = venueImage(imagePath, sport);
+        StackPane image = venueImage(photoData, fallbackPath, sport);
         Label venueName = PremiumUI.title(name, 16);
-        Label meta = PremiumUI.small(sport + " • " + distance + " away");
+        venueName.setWrapText(true);
+        Label meta = PremiumUI.small((sport == null ? "Venue" : sport) + " • " + (area == null ? "Pune" : area));
 
         HBox bottom = new HBox(8);
         bottom.setAlignment(Pos.CENTER_LEFT);
@@ -447,9 +537,9 @@ public class PlayerDashboardView implements Runnable {
         return card;
     }
 
-    private StackPane venueImage(String imagePath, String labelText) {
+    private StackPane venueImage(String photoData, String imagePath, String labelText) {
         StackPane imageBox = new StackPane();
-        imageBox.setPrefSize(190, 105);
+        imageBox.setPrefSize(210, 110);
         imageBox.setMaxWidth(Double.MAX_VALUE);
         imageBox.setStyle(
                 "-fx-background-color: linear-gradient(to bottom right, #1f6feb, #2d5a4a);" +
@@ -458,31 +548,42 @@ public class PlayerDashboardView implements Runnable {
                 "-fx-border-color: #30363d;"
         );
 
-        try {
-            java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
+        javafx.scene.image.ImageView imageView = null;
 
-            if (stream != null) {
-                javafx.scene.image.Image img = new javafx.scene.image.Image(stream);
-                javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(img);
-                view.setFitWidth(210);
-                view.setFitHeight(105);
-                view.setPreserveRatio(false);
-                view.setSmooth(true);
-                imageBox.getChildren().add(view);
-            } else {
-                Label fallback = new Label("🏟️");
-                fallback.setFont(Font.font("Segoe UI", FontWeight.BOLD, 32));
-                fallback.setStyle("-fx-text-fill: white;");
-                imageBox.getChildren().add(fallback);
+        // 1) Partner-uploaded photo wins.
+        if (photoData != null && photoData.startsWith("data:image")) {
+            javafx.scene.image.Image up = com.sport.util.ImageUtil.imageFromData(photoData);
+            if (up != null) {
+                imageView = new javafx.scene.image.ImageView(up);
             }
-        } catch (Exception e) {
+        }
+
+        // 2) Bundled asset by sport (never a mismatched id-based picture).
+        if (imageView == null && imagePath != null) {
+            try {
+                java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
+                if (stream != null) {
+                    imageView = new javafx.scene.image.ImageView(new javafx.scene.image.Image(stream));
+                }
+            } catch (Exception e) {
+                imageView = null;
+            }
+        }
+
+        if (imageView != null) {
+            imageView.setFitWidth(210);
+            imageView.setFitHeight(110);
+            imageView.setPreserveRatio(false);
+            imageView.setSmooth(true);
+            imageBox.getChildren().add(imageView);
+        } else {
             Label fallback = new Label("🏟️");
             fallback.setFont(Font.font("Segoe UI", FontWeight.BOLD, 32));
             fallback.setStyle("-fx-text-fill: white;");
             imageBox.getChildren().add(fallback);
         }
 
-        Label badge = new Label(labelText.toUpperCase());
+        Label badge = new Label((labelText == null ? "VENUE" : labelText).toUpperCase());
         badge.setStyle(
                 "-fx-background-color: rgba(13,17,23,0.75);" +
                 "-fx-text-fill: white;" +
@@ -553,26 +654,8 @@ public class PlayerDashboardView implements Runnable {
     }
 
     private ArrayList<BookingModel> getPlayerBookings() {
-        ArrayList<BookingModel> all = BookingController.getAllBookings();
-        ArrayList<BookingModel> result = new ArrayList<>();
-
-        String currentEmail = AppSession.getEmail();
-        String currentName = AppSession.getDisplayName();
-
-        for (BookingModel booking : all) {
-            boolean emailMatches = booking.getPlayerEmail() != null
-                    && !booking.getPlayerEmail().isBlank()
-                    && booking.getPlayerEmail().equalsIgnoreCase(currentEmail);
-
-            boolean nameMatches = booking.getPlayerName() != null
-                    && booking.getPlayerName().equalsIgnoreCase(currentName);
-
-            if (emailMatches || nameMatches) {
-                result.add(booking);
-            }
-        }
-
-        return result;
+        // Single source of truth: email-strict ownership (see PlayerStats).
+        return com.sport.controller.PlayerController.PlayerStats.myBookings();
     }
 
     private BookingModel getLatestBooking() {
@@ -583,6 +666,41 @@ public class PlayerDashboardView implements Runnable {
         }
 
         return bookings.get(0);
+    }
+
+    /** The player's most-booked sport (real), or null when they have no bookings. */
+    private String mostBookedSport(ArrayList<BookingModel> bookings) {
+        java.util.LinkedHashMap<String, Integer> counts = new java.util.LinkedHashMap<>();
+        for (BookingModel b : bookings) {
+            String s = b.getSport() == null ? "" : b.getSport().trim();
+            if (!s.isEmpty()) {
+                counts.merge(s, 1, Integer::sum);
+            }
+        }
+        String best = null;
+        int max = 0;
+        for (java.util.Map.Entry<String, Integer> e : counts.entrySet()) {
+            if (e.getValue() > max) {
+                max = e.getValue();
+                best = e.getKey();
+            }
+        }
+        return best;
+    }
+
+    /** The logged-in player's circular profile picture (data-URL), or null. */
+    private String currentPlayerAvatar() {
+        try {
+            String email = AppSession.getEmail();
+            if (email == null || email.trim().isEmpty()) {
+                return null;
+            }
+            com.sport.model.PlayerModel.PlayerModel p =
+                    com.sport.controller.PlayerController.PlayerController.getPlayerByEmail(email.trim().toLowerCase());
+            return p == null ? null : p.getAvatarData();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private String getInitials(String name) {

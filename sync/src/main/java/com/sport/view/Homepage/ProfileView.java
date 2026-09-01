@@ -19,6 +19,8 @@ import javafx.scene.text.FontWeight;
 public class ProfileView implements Runnable {
 
     private PlayerModel activePlayer;
+    private com.sport.model.CoachModel.CoachModel activeCoach;
+    private final String[] currentAvatar = {null};
 
     @Override
     public void run() {
@@ -28,6 +30,14 @@ public class ProfileView implements Runnable {
 
         if ("PLAYER".equalsIgnoreCase(role) && !sessionEmail.isBlank()) {
             activePlayer = PlayerController.getPlayerByEmail(sessionEmail);
+            if (activePlayer != null) {
+                currentAvatar[0] = activePlayer.getAvatarData();
+            }
+        } else if ("COACH".equalsIgnoreCase(role) && !sessionEmail.isBlank()) {
+            activeCoach = com.sport.controller.CoachController.CoachController.getCoachByEmail(sessionEmail);
+            if (activeCoach != null) {
+                currentAvatar[0] = activeCoach.getAvatarData();
+            }
         }
 
         String displayName = resolveName(role, sessionName);
@@ -58,15 +68,24 @@ public class ProfileView implements Runnable {
         HBox heroRow = new HBox(22);
         heroRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label avatar = new Label(initials(displayName));
-        avatar.setAlignment(Pos.CENTER);
-        avatar.setPrefSize(88, 88);
-        avatar.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
-        avatar.setStyle(
-                "-fx-background-color: linear-gradient(to bottom right, #238636, #1f6feb);" +
-                "-fx-text-fill: white;" +
-                "-fx-background-radius: 60px;"
-        );
+        StackPane avatar = buildAvatar(role, displayName);
+        final String avatarRole = role;
+        final String avatarEmail = sessionEmail;
+
+        Button changePhoto = PremiumUI.ghostButton("📷 " + (currentAvatar[0] == null ? "Add photo" : "Change photo"));
+        Button removePhoto = PremiumUI.ghostButton("Remove");
+        removePhoto.setVisible(currentAvatar[0] != null);
+        removePhoto.setManaged(currentAvatar[0] != null);
+        Label photoMsg = PremiumUI.small("");
+        photoMsg.setWrapText(true);
+
+        changePhoto.setOnAction(e -> chooseAvatar(avatar, avatarRole, avatarEmail, displayName, changePhoto, removePhoto, photoMsg));
+        removePhoto.setOnAction(e -> clearAvatar(avatar, avatarRole, avatarEmail, displayName, changePhoto, removePhoto, photoMsg));
+
+        HBox photoButtons = new HBox(10, changePhoto, removePhoto);
+        photoButtons.setAlignment(Pos.CENTER_LEFT);
+        VBox avatarBox = new VBox(10, avatar, photoButtons, photoMsg);
+        avatarBox.setAlignment(Pos.CENTER_LEFT);
 
         VBox heroText = new VBox(8);
         Label title = PremiumUI.title(displayName, 34);
@@ -79,7 +98,7 @@ public class ProfileView implements Runnable {
         );
 
         heroText.getChildren().addAll(badges, title, subtitle);
-        heroRow.getChildren().addAll(avatar, heroText);
+        heroRow.getChildren().addAll(avatarBox, heroText);
         hero.getChildren().add(heroRow);
 
         HBox body = new HBox(22);
@@ -364,13 +383,18 @@ public class ProfileView implements Runnable {
         return "Login as Player";
     }
 
+    /** Routes each role back into their OWN console (never the public homepage). */
     private void primaryAction(String role) {
         if ("PLAYER".equalsIgnoreCase(role)) {
             new PlayerDashboardView().run();
-        } else if (role.isBlank()) {
-            new PlayerLoginView().run();
+        } else if ("COACH".equalsIgnoreCase(role)) {
+            new com.sport.view.CoachView.CoachDashboardView().run();
+        } else if ("PARTNER".equalsIgnoreCase(role) || "BUSINESS".equalsIgnoreCase(role)) {
+            new com.sport.view.BusinessView.PartnerDashboardView().run();
+        } else if ("ADMIN".equalsIgnoreCase(role)) {
+            new com.sport.view.AdminView.AdminDashboardView().run();
         } else {
-            new HomeView().run();
+            new PlayerLoginView().run();
         }
     }
 
@@ -378,15 +402,139 @@ public class ProfileView implements Runnable {
         if ("PLAYER".equalsIgnoreCase(role)) {
             return "← Back to Player Dashboard";
         }
-
+        if ("COACH".equalsIgnoreCase(role)) {
+            return "← Back to Coach Console";
+        }
+        if ("PARTNER".equalsIgnoreCase(role) || "BUSINESS".equalsIgnoreCase(role)) {
+            return "← Back to Partner Console";
+        }
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            return "← Back to Admin Console";
+        }
         return "← Back";
     }
 
+    /** Same routing as the primary button - return into the active role's console. */
     private void goBack(String role) {
-        if ("PLAYER".equalsIgnoreCase(role)) {
-            new PlayerDashboardView().run();
+        primaryAction(role);
+    }
+
+    /** Builds the 88px circular avatar: uploaded photo if present, else initials. */
+    private StackPane buildAvatar(String role, String displayName) {
+        StackPane box = new StackPane();
+        box.setPrefSize(88, 88);
+        box.setMinSize(88, 88);
+        box.setMaxSize(88, 88);
+
+        javafx.scene.image.ImageView photo = com.sport.util.ImageUtil.circularAvatar(currentAvatar[0], 88);
+        if (currentAvatar[0] != null) {
+            box.getChildren().add(photo);
+            box.setStyle("-fx-background-radius: 44px;");
         } else {
-            new HomeView().run();
+            Label init = new Label(initials(displayName));
+            init.setAlignment(Pos.CENTER);
+            init.setPrefSize(88, 88);
+            init.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
+            init.setStyle(
+                    "-fx-background-color: linear-gradient(to bottom right, #238636, #1f6feb);" +
+                    "-fx-text-fill: white;" +
+                    "-fx-background-radius: 60px;");
+            box.getChildren().add(init);
+        }
+        return box;
+    }
+
+    /** File picker for a profile picture (jpg/jpeg/png only); saves circular avatar. */
+    private void chooseAvatar(StackPane avatarBox, String role, String email, String displayName,
+                              Button changePhoto, Button removePhoto, Label photoMsg) {
+        boolean canEdit = ("PLAYER".equalsIgnoreCase(role) || "COACH".equalsIgnoreCase(role))
+                && email != null && !email.trim().isEmpty();
+        if (!canEdit) {
+            photoMsg.setText("Log in as a player or coach to set a profile picture.");
+            photoMsg.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+            return;
+        }
+
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle("Choose profile picture");
+        chooser.getExtensionFilters().addAll(
+                new javafx.stage.FileChooser.ExtensionFilter("Images (JPG / JPEG / PNG)", "*.jpg", "*.jpeg", "*.png"),
+                new javafx.stage.FileChooser.ExtensionFilter("All files", "*.*"));
+        java.io.File picked = chooser.showOpenDialog(Homepage.mystage);
+        if (picked == null) {
+            return;
+        }
+        if (!com.sport.util.ImageUtil.hasAllowedExtension(picked.getName())) {
+            photoMsg.setText("✗ Only .jpeg, .jpg or .png image files are accepted.");
+            photoMsg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            return;
+        }
+        String data = com.sport.util.ImageUtil.encodeAvatar(picked);
+        if (data == null) {
+            photoMsg.setText("✗ " + com.sport.util.ImageUtil.getLastError());
+            photoMsg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+            return;
+        }
+
+        boolean saved;
+        if ("COACH".equalsIgnoreCase(role)) {
+            saved = com.sport.controller.CoachController.CoachController.updateAvatar(email.trim().toLowerCase(), data);
+            if (activeCoach != null) {
+                activeCoach.setAvatarData(data);
+            }
+        } else {
+            saved = com.sport.controller.PlayerController.PlayerController.updateAvatar(email.trim().toLowerCase(), data);
+            if (activePlayer != null) {
+                activePlayer.setAvatarData(data);
+            }
+        }
+
+        currentAvatar[0] = data;
+        refreshAvatar(avatarBox, displayName);
+        changePhoto.setText("📷 Change photo");
+        removePhoto.setVisible(true);
+        removePhoto.setManaged(true);
+        photoMsg.setText(saved ? "✓ Profile picture updated." : "✓ Picture set (account not found to persist).");
+        photoMsg.setStyle("-fx-text-fill: " + (saved ? "#3fb950" : "#d29922") + "; -fx-font-size: 12px;");
+    }
+
+    /** Removes the profile picture (back to initials) and persists the clear. */
+    private void clearAvatar(StackPane avatarBox, String role, String email, String displayName,
+                             Button changePhoto, Button removePhoto, Label photoMsg) {
+        if ("COACH".equalsIgnoreCase(role)) {
+            com.sport.controller.CoachController.CoachController.updateAvatar(email.trim().toLowerCase(), null);
+            if (activeCoach != null) {
+                activeCoach.setAvatarData(null);
+            }
+        } else if ("PLAYER".equalsIgnoreCase(role)) {
+            com.sport.controller.PlayerController.PlayerController.updateAvatar(email.trim().toLowerCase(), null);
+            if (activePlayer != null) {
+                activePlayer.setAvatarData(null);
+            }
+        }
+        currentAvatar[0] = null;
+        refreshAvatar(avatarBox, displayName);
+        changePhoto.setText("📷 Add photo");
+        removePhoto.setVisible(false);
+        removePhoto.setManaged(false);
+        photoMsg.setText("Profile picture removed.");
+        photoMsg.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+    }
+
+    private void refreshAvatar(StackPane avatarBox, String displayName) {
+        avatarBox.getChildren().clear();
+        if (currentAvatar[0] != null) {
+            avatarBox.getChildren().add(com.sport.util.ImageUtil.circularAvatar(currentAvatar[0], 88));
+        } else {
+            Label init = new Label(initials(displayName));
+            init.setAlignment(Pos.CENTER);
+            init.setPrefSize(88, 88);
+            init.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
+            init.setStyle(
+                    "-fx-background-color: linear-gradient(to bottom right, #238636, #1f6feb);" +
+                    "-fx-text-fill: white;" +
+                    "-fx-background-radius: 60px;");
+            avatarBox.getChildren().add(init);
         }
     }
 

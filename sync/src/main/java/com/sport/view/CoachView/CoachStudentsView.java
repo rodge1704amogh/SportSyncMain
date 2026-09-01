@@ -1,5 +1,7 @@
 package com.sport.view.CoachView;
 
+import com.sport.controller.CoachController.CoachStats;
+import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
@@ -9,6 +11,9 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 public class CoachStudentsView extends VBox implements Runnable {
 
@@ -30,7 +35,7 @@ public class CoachStudentsView extends VBox implements Runnable {
 
         VBox right = new VBox(20);
         right.setPrefWidth(390);
-        right.getChildren().addAll(leadersCard(), milestonesCard(), quickActionsCard());
+        right.getChildren().addAll(topAthletesCard(), sportSplitCard(), quickActionsCard());
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -48,7 +53,7 @@ public class CoachStudentsView extends VBox implements Runnable {
         Button back = PremiumUI.ghostButton("← Coach Dashboard");
         back.setOnAction(e -> new CoachDashboardView().run());
 
-        Label session = PremiumUI.badge("COACH SESSION • " + AppSession.getDisplayName().toUpperCase(), "#a371f7");
+        Label session = PremiumUI.badge("COACH • " + AppSession.getDisplayName().toUpperCase(), "#a371f7");
 
         row.getChildren().addAll(back, PremiumUI.spacer(), session);
         return row;
@@ -61,14 +66,13 @@ public class CoachStudentsView extends VBox implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("STUDENT PROGRESS", "#a371f7"),
-                PremiumUI.badge("12 ATHLETES • 3 SQUADS", PremiumUI.BLUE),
-                PremiumUI.badge("NEXT EVALS • OCT 12", PremiumUI.GOLD)
+                PremiumUI.badge(CoachStats.athleteCount() + " ATHLETES • " + CoachStats.sportsCovered().size() + " SPORT(S)", PremiumUI.BLUE),
+                PremiumUI.badge("LIVE FROM BOOKINGS", PremiumUI.GOLD)
         );
 
-        Label title = PremiumUI.title("Every athlete, one scoreboard", 32);
+        Label title = PremiumUI.title("Athletes who train with you", 32);
         Label subtitle = PremiumUI.subtitle(
-                "Attendance, skill milestones and squad progress for your full roster — measured week over week inside SportSync."
-        );
+                "This roster is built live from the sessions players have booked with you — every booking adds an athlete, their sport and their session count.");
 
         HBox actions = new HBox(12);
         Button sessions = PremiumUI.primaryButton("Session Command Center");
@@ -84,12 +88,36 @@ public class CoachStudentsView extends VBox implements Runnable {
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("12", "Athletes enrolled", PremiumUI.BLUE),
-                PremiumUI.statCard("91%", "Avg attendance", PremiumUI.GREEN),
-                PremiumUI.statCard("3", "Training squads", PremiumUI.PURPLE),
-                PremiumUI.statCard("6", "Active milestones", PremiumUI.GOLD)
+                PremiumUI.statCard(String.valueOf(CoachStats.athleteCount()), "Athletes booked", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(CoachStats.sessionCount()), "Booked sessions", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(CoachStats.totalAthleteSessions()), "Athlete-sessions", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(CoachStats.coachingHours()), "Coaching hours", PremiumUI.GOLD)
         );
         return row;
+    }
+
+    /** Aggregate per-athlete: sessions count + sports, derived from real bookings. */
+    private LinkedHashMap<String, int[]> athleteAggregates() {
+        // key = lowercase name, value = [sessions, players]
+        LinkedHashMap<String, int[]> agg = new LinkedHashMap<>();
+        LinkedHashMap<String, String> display = new LinkedHashMap<>();
+        ArrayList<BookingModel> mine = CoachStats.mySessions();
+        for (BookingModel b : mine) {
+            String name = b.getPlayerName() == null || b.getPlayerName().isBlank()
+                    ? "Player " + b.getBookingId() : b.getPlayerName().trim();
+            String key = name.toLowerCase();
+            display.putIfAbsent(key, name);
+            int[] cur = agg.getOrDefault(key, new int[2]);
+            cur[0] += 1;
+            cur[1] += Math.max(1, b.getPlayerCount());
+            agg.put(key, cur);
+        }
+        LinkedHashMap<String, int[]> ordered = new LinkedHashMap<>();
+        // order by session count desc
+        agg.entrySet().stream()
+                .sorted((x, y) -> Integer.compare(y.getValue()[0], x.getValue()[0]))
+                .forEach(e -> ordered.put(display.get(e.getKey()), e.getValue()));
+        return ordered;
     }
 
     private VBox rosterCard() {
@@ -98,22 +126,53 @@ public class CoachStudentsView extends VBox implements Runnable {
         HBox header = PremiumUI.sectionHeader("Enrolled Athletes", "Sessions →", () -> new CoachSessionsView().run());
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                studentRow("SR", "Sneha Rane", "Football • Striker squad", 95, 81, "Finishing under pressure — Oct eval"),
-                studentRow("IK", "Ishita Kulkarni", "Badminton • Intermediate", 92, 78, "State trials prep — Oct"),
-                studentRow("KI", "Kavya Iyer", "Badminton • Beginner", 90, 52, "Consistent service clearing"),
-                studentRow("AM", "Arjun Mehta", "Cricket • Fast bowling", 88, 64, "Yorker accuracy drills"),
-                studentRow("RD", "Rohan Deshpande", "Football • Midfield squad", 84, 58, "Vision & switching play"),
-                studentRow("AN", "Aditya Naik", "Cricket • Batting", 79, 47, "Spin reading — front foot")
-        );
 
-        Label more = PremiumUI.small("+ 6 more athletes in the full roster — tracked in weekly batch reviews.");
+        LinkedHashMap<String, int[]> agg = athleteAggregates();
+        if (agg.isEmpty()) {
+            Label empty = PremiumUI.small("No athletes yet. When players book your coaching sessions they show up here automatically.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        } else {
+            int shown = 0;
+            for (var e : agg.entrySet()) {
+                if (shown >= 8) break;
+                String name = e.getKey();
+                int sessions = e.getValue()[0];
+                int players = e.getValue()[1];
+                String sport = sportFor(name);
+                list.getChildren().add(studentRow(initials(name), name,
+                        sport + " • " + sessions + " session(s)",
+                        sessions, players,
+                        "Booked " + sessions + " session(s) with you"));
+                shown++;
+            }
+            if (agg.size() > shown) {
+                list.getChildren().add(PremiumUI.small("+ " + (agg.size() - shown) + " more athletes."));
+            }
+        }
 
-        card.getChildren().addAll(header, list, more);
+        card.getChildren().addAll(header, list);
         return card;
     }
 
-    private VBox studentRow(String initials, String name, String squad, int attendance, int progress, String milestone) {
+    private String sportFor(String name) {
+        for (BookingModel b : CoachStats.mySessions()) {
+            String n = b.getPlayerName() == null ? "" : b.getPlayerName().trim();
+            if (n.equalsIgnoreCase(name) && b.getSport() != null && !b.getSport().isBlank()) {
+                return b.getSport().trim();
+            }
+        }
+        return "Coaching";
+    }
+
+    private String initials(String name) {
+        String[] parts = name.trim().split("\\s+");
+        String a = parts.length > 0 && !parts[0].isEmpty() ? parts[0].substring(0, 1) : "?";
+        String b = parts.length > 1 && !parts[1].isEmpty() ? parts[1].substring(0, 1) : "";
+        return (a + b).toUpperCase();
+    }
+
+    private VBox studentRow(String initials, String name, String meta, int sessions, int players, String note) {
         VBox row = PremiumUI.card();
         row.setPadding(new Insets(14));
 
@@ -127,53 +186,65 @@ public class CoachStudentsView extends VBox implements Runnable {
         avatar.setStyle(
                 "-fx-background-color: #21262d;" +
                 "-fx-text-fill: #a371f7;" +
-                "-fx-background-radius: 24px;"
-        );
+                "-fx-background-radius: 24px;");
 
         VBox info = new VBox(5);
         Label title = PremiumUI.title(name, 17);
-        Label meta = PremiumUI.small(squad);
-        Label goal = PremiumUI.small("🎯 " + milestone);
-        info.getChildren().addAll(title, meta, goal);
+        Label m = PremiumUI.small(meta);
+        Label goal = PremiumUI.small("🎯 " + note);
+        info.getChildren().addAll(title, m, goal);
 
         VBox right = new VBox(8);
         right.setAlignment(Pos.CENTER_RIGHT);
         right.setPrefWidth(190);
 
-        String attColor = attendance >= 90 ? "#3fb950" : (attendance >= 80 ? "#d29922" : "#f85149");
-        Label attBadge = PremiumUI.badge(attendance + "% ATTENDANCE", attColor);
+        Label badge = PremiumUI.badge(sessions + " SESSION(S)", "#a371f7");
 
         HBox barTrack = new HBox();
         barTrack.setPrefHeight(8);
         barTrack.setMaxWidth(180);
         barTrack.setStyle("-fx-background-color: #21262d; -fx-background-radius: 8px;");
 
+        // Fill reflects share of total athlete-sessions (real, relative).
+        int total = Math.max(1, CoachStats.totalAthleteSessions());
+        double pct = Math.max(6, 180.0 * Math.min(players, total) / total);
         Region barFill = new Region();
-        barFill.setPrefWidth(Math.max(6, 180 * progress / 100.0));
+        barFill.setPrefWidth(pct);
         barFill.setStyle("-fx-background-color: #a371f7; -fx-background-radius: 8px;");
         barTrack.getChildren().add(barFill);
 
-        Label progressLabel = PremiumUI.small("Skill progress " + progress + "%");
+        Label progressLabel = PremiumUI.small(players + " athlete-session(s)");
 
-        right.getChildren().addAll(attBadge, barTrack, progressLabel);
+        right.getChildren().addAll(badge, barTrack, progressLabel);
 
         line.getChildren().addAll(avatar, info, PremiumUI.spacer(), right);
         row.getChildren().add(line);
         return row;
     }
 
-    private VBox leadersCard() {
+    private VBox topAthletesCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Attendance Leaders", 20);
+        Label title = PremiumUI.title("Most Sessions", 20);
+        card.getChildren().add(title);
 
-        card.getChildren().addAll(
-                title,
-                leaderRow("🥇", "Sneha Rane", "95% attendance", "#3fb950"),
-                leaderRow("🥈", "Ishita Kulkarni", "92% attendance", "#58a6ff"),
-                leaderRow("🥉", "Kavya Iyer", "90% attendance", "#d29922")
-        );
+        LinkedHashMap<String, int[]> agg = athleteAggregates();
+        if (agg.isEmpty()) {
+            Label empty = PremiumUI.small("Bookings will rank your athletes here.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
 
+        String[] medals = {"🥇", "🥈", "🥉"};
+        String[] colors = {"#3fb950", "#58a6ff", "#d29922"};
+        int i = 0;
+        for (var e : agg.entrySet()) {
+            if (i >= 3) break;
+            card.getChildren().add(leaderRow(medals[i], e.getKey(),
+                    e.getValue()[0] + " session(s)", colors[i]));
+            i++;
+        }
         return card;
     }
 
@@ -185,8 +256,7 @@ public class CoachStudentsView extends VBox implements Runnable {
                 "-fx-background-color: #161b22;" +
                 "-fx-border-color: #30363d;" +
                 "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;"
-        );
+                "-fx-border-radius: 10px;");
 
         Label m = new Label(medal);
         m.setFont(Font.font("Segoe UI", FontWeight.BOLD, 16));
@@ -201,37 +271,26 @@ public class CoachStudentsView extends VBox implements Runnable {
         return row;
     }
 
-    private VBox milestonesCard() {
+    private VBox sportSplitCard() {
         VBox card = PremiumUI.card();
+        card.getChildren().add(PremiumUI.title("Sports You Coach (live)", 20));
 
-        Label title = PremiumUI.title("Milestones This Month", 20);
-
-        card.getChildren().addAll(
-                title,
-                milestoneRow("State trials shortlist", "Ishita cleared the district scrimmage review.", "#3fb950"),
-                milestoneRow("First competitive match", "Kavya completed 6 beginner batches.", "#58a6ff"),
-                milestoneRow("Speed benchmark", "Sneha hit 100m shuttle target time.", "#a371f7")
-        );
-
+        ArrayList<String> sports = CoachStats.sportsCovered();
+        if (sports.isEmpty()) {
+            card.getChildren().add(PremiumUI.small("No sessions or slots yet."));
+        } else {
+            for (String s : sports) {
+                HBox row = new HBox(10);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.setPadding(new Insets(8));
+                row.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d;"
+                        + " -fx-background-radius: 10px; -fx-border-radius: 10px;");
+                row.getChildren().addAll(new Label("🏅"), PremiumUI.title(s, 14), PremiumUI.spacer(),
+                        PremiumUI.badge("ACTIVE", "#3fb950"));
+                card.getChildren().add(row);
+            }
+        }
         return card;
-    }
-
-    private VBox milestoneRow(String title, String desc, String color) {
-        VBox row = new VBox(4);
-        row.setPadding(new Insets(10));
-        row.setStyle(
-                "-fx-background-color: #161b22;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;"
-        );
-
-        Label t = PremiumUI.title(title, 14);
-        t.setStyle("-fx-text-fill: " + color + ";");
-        Label d = PremiumUI.small(desc);
-
-        row.getChildren().addAll(t, d);
-        return row;
     }
 
     private VBox quickActionsCard() {

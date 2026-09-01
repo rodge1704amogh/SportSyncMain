@@ -1,5 +1,7 @@
 package com.sport.view.CoachView;
 
+import com.sport.controller.CoachController.CoachStats;
+import com.sport.model.PlayerModel.BookingModel;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
@@ -7,6 +9,9 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.*;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 
 public class CoachEarningsView extends VBox implements Runnable {
 
@@ -28,7 +33,7 @@ public class CoachEarningsView extends VBox implements Runnable {
 
         VBox right = new VBox(20);
         right.setPrefWidth(390);
-        right.getChildren().addAll(payoutAccountCard(), squadSplitCard(), quickActionsCard());
+        right.getChildren().addAll(payoutInfoCard(), sportSplitCard(), quickActionsCard());
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -46,7 +51,7 @@ public class CoachEarningsView extends VBox implements Runnable {
         Button back = PremiumUI.ghostButton("← Coach Dashboard");
         back.setOnAction(e -> new CoachDashboardView().run());
 
-        Label session = PremiumUI.badge("COACH SESSION • " + AppSession.getDisplayName().toUpperCase(), "#a371f7");
+        Label session = PremiumUI.badge("COACH • " + AppSession.getDisplayName().toUpperCase(), "#a371f7");
 
         row.getChildren().addAll(back, PremiumUI.spacer(), session);
         return row;
@@ -56,42 +61,41 @@ public class CoachEarningsView extends VBox implements Runnable {
         VBox hero = PremiumUI.glassCard();
         hero.setPadding(new Insets(26));
 
+        long earnings = CoachStats.totalEarnings();
+
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("EARNINGS & PAYOUTS", "#a371f7"),
-                PremiumUI.badge("SETTLEMENT • WEEKLY (FRI)", PremiumUI.BLUE),
-                PremiumUI.badge("₹2,400 READY TO WITHDRAW", PremiumUI.GOLD)
+                PremiumUI.badge("₹" + earnings + " FROM PAID SESSIONS", PremiumUI.GOLD)
         );
 
-        Label title = PremiumUI.title("Get paid like a professional", 32);
+        Label title = PremiumUI.title("Earnings from booked sessions", 32);
         Label subtitle = PremiumUI.subtitle(
-                "Session credits land in your SportSync wallet the moment a batch is completed, with weekly auto-settlements to your linked bank account."
-        );
+                "These figures are computed live from the sessions players have booked and paid for you.");
 
         HBox actions = new HBox(12);
 
-        Button withdraw = PremiumUI.primaryButton("Withdraw ₹2,400");
-        withdraw.setOnAction(e -> {
-            withdraw.setText("✓ Withdrawal requested • ₹2,400");
-            withdraw.setDisable(true);
-        });
-
+        // Payouts are settled outside SportSync (bank transfer by the admin),
+        // so there is no in-app withdrawal - no fake "requested" confirmation.
         Button sessions = PremiumUI.ghostButton("Session Command Center");
         sessions.setOnAction(e -> new CoachSessionsView().run());
 
-        actions.getChildren().addAll(withdraw, sessions);
+        Label payoutNote = PremiumUI.small("ℹ️ Payouts are settled by the SportSync admin via bank transfer after each paid session.");
+        payoutNote.setWrapText(true);
 
-        hero.getChildren().addAll(badges, title, subtitle, actions);
+        actions.getChildren().addAll(sessions);
+
+        hero.getChildren().addAll(badges, title, subtitle, actions, payoutNote);
         return hero;
     }
 
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("₹18,500", "Lifetime earnings", PremiumUI.GREEN),
-                PremiumUI.statCard("₹4,800", "This month", PremiumUI.BLUE),
-                PremiumUI.statCard("₹2,400", "Pending withdrawal", PremiumUI.GOLD),
-                PremiumUI.statCard("₹750", "Avg per session", PremiumUI.PURPLE)
+                PremiumUI.statCard("₹" + CoachStats.totalEarnings(), "Total session earnings", PremiumUI.GREEN),
+                PremiumUI.statCard(String.valueOf(CoachStats.paidSessionCount()), "Paid sessions", PremiumUI.BLUE),
+                PremiumUI.statCard("₹" + CoachStats.pricePerSession(), "Your rate / session", PremiumUI.GOLD),
+                PremiumUI.statCard("₹" + CoachStats.avgPerSession(), "Avg earned / session", PremiumUI.PURPLE)
         );
         return row;
     }
@@ -99,7 +103,7 @@ public class CoachEarningsView extends VBox implements Runnable {
     private VBox ledgerCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Credits & Payouts Ledger", "Sessions →", () -> new CoachSessionsView().run());
+        HBox header = PremiumUI.sectionHeader("Session Credits Ledger", "Sessions →", () -> new CoachSessionsView().run());
 
         HBox columns = new HBox(10);
         columns.setAlignment(Pos.CENTER_LEFT);
@@ -114,18 +118,39 @@ public class CoachEarningsView extends VBox implements Runnable {
         columns.getChildren().addAll(colDate, colDesc, colAmount);
 
         VBox list = new VBox(10);
-        list.getChildren().addAll(
-                ledgerRow("26 Aug", "Session payment • Evening Football Drill (12 athletes)", "+ ₹1,800", "#3fb950", "CREDITED"),
-                ledgerRow("25 Aug", "Session payment • Badminton Smash & Agility (6 athletes)", "+ ₹900", "#3fb950", "CREDITED"),
-                ledgerRow("22 Aug", "Weekly payout • HDFC ••4821", "− ₹4,200", "#d29922", "SETTLED"),
-                ledgerRow("21 Aug", "Session payment • Weekend Warrior Batch (14 athletes)", "+ ₹2,100", "#3fb950", "CREDITED"),
-                ledgerRow("19 Aug", "Session payment • Speed & Agility Ladder (8 athletes)", "+ ₹1,200", "#3fb950", "CREDITED"),
-                ledgerRow("15 Aug", "Weekly payout • HDFC ••4821", "− ₹3,600", "#d29922", "SETTLED"),
-                ledgerRow("Pending", "Withdrawal requested • to HDFC ••4821", "₹2,400", "#8b949e", "PROCESSING")
-        );
+
+        ArrayList<BookingModel> mine = CoachStats.mySessions();
+        mine.sort((a, b) -> {
+            String da = a.getBookedAt() == null ? "" : a.getBookedAt();
+            String db = b.getBookedAt() == null ? "" : b.getBookedAt();
+            return db.compareTo(da);
+        });
+
+        if (mine.isEmpty()) {
+            Label empty = PremiumUI.small("No paid sessions yet. Your earnings and this ledger fill in as players book and pay.");
+            empty.setWrapText(true);
+            list.getChildren().add(empty);
+        } else {
+            for (BookingModel b : mine) {
+                String date = b.getBookingDate() == null || b.getBookingDate().isBlank() ? "—" : b.getBookingDate();
+                String player = b.getPlayerName() == null ? "Player" : b.getPlayerName();
+                String desc = "Session • " + safe(b.getSport()) + " with " + player
+                        + " (" + Math.max(1, b.getPlayerCount()) + " player(s))";
+                boolean paid = b.getPaymentStatus() == null
+                        || !b.getPaymentStatus().toLowerCase().contains("unpaid");
+                list.getChildren().add(ledgerRow(date, desc,
+                        (paid ? "+ ₹" : "₹") + b.getAmount(),
+                        paid ? "#3fb950" : "#d29922",
+                        paid ? "CREDITED" : "PAYMENT PENDING"));
+            }
+        }
 
         card.getChildren().addAll(header, columns, list);
         return card;
+    }
+
+    private String safe(String v) {
+        return v == null || v.trim().isEmpty() ? "Coaching" : v;
     }
 
     private VBox ledgerRow(String date, String activity, String amount, String amountColor, String status) {
@@ -154,28 +179,27 @@ public class CoachEarningsView extends VBox implements Runnable {
         return row;
     }
 
-    private VBox payoutAccountCard() {
+    private VBox payoutInfoCard() {
         VBox card = PremiumUI.card();
 
-        Label title = PremiumUI.title("Payout Account", 20);
+        Label title = PremiumUI.title("Payouts", 20);
 
         card.getChildren().addAll(
                 title,
-                detailRow("Bank", "HDFC Bank"),
-                detailRow("Account", "••4821 (Primary)"),
-                detailRow("UPI", "Linked ✓"),
                 detailRow("Settlement", "Weekly • Fridays"),
-                detailRow("Next payout", "Fri, 28 Aug")
+                detailRow("Paid sessions", String.valueOf(CoachStats.paidSessionCount())),
+                detailRow("Total credits", "₹" + CoachStats.totalEarnings()),
+                detailRow("Rate / session", "₹" + CoachStats.pricePerSession())
         );
 
-        Button withdraw = PremiumUI.primaryButton("Withdraw Pending ₹2,400");
-        withdraw.setMaxWidth(Double.MAX_VALUE);
-        withdraw.setOnAction(e -> {
-            withdraw.setText("✓ Withdrawal requested");
-            withdraw.setDisable(true);
-        });
+        Label note = PremiumUI.small("Link your bank/UPI details in KYC to receive weekly settlements.");
+        note.setWrapText(true);
 
-        card.getChildren().add(withdraw);
+        Button kyc = PremiumUI.blueButton("Complete KYC");
+        kyc.setMaxWidth(Double.MAX_VALUE);
+        kyc.setOnAction(e -> new CoachKYCFormView().run());
+
+        card.getChildren().addAll(note, kyc);
         return card;
     }
 
@@ -190,18 +214,30 @@ public class CoachEarningsView extends VBox implements Runnable {
         return row;
     }
 
-    private VBox squadSplitCard() {
+    private VBox sportSplitCard() {
         VBox card = PremiumUI.card();
+        card.getChildren().add(PremiumUI.title("Earnings By Sport (live)", 20));
 
-        Label title = PremiumUI.title("Earnings By Squad", 20);
+        LinkedHashMap<String, Long> split = CoachStats.earningsBySport();
+        long total = 0;
+        for (long v : split.values()) {
+            total += v;
+        }
 
-        card.getChildren().addAll(
-                title,
-                splitRow("Football", 45, "#3fb950"),
-                splitRow("Badminton", 30, "#58a6ff"),
-                splitRow("Cricket", 25, "#a371f7")
-        );
+        if (split.isEmpty()) {
+            Label empty = PremiumUI.small("Earnings by sport appear once paid sessions exist.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
 
+        String[] colors = {"#3fb950", "#58a6ff", "#a371f7", "#d29922"};
+        int i = 0;
+        for (var e : split.entrySet()) {
+            int pct = total > 0 ? (int) Math.round(e.getValue() * 100.0 / total) : 0;
+            card.getChildren().add(splitRow(e.getKey(), pct, colors[i % colors.length]));
+            i++;
+        }
         return card;
     }
 

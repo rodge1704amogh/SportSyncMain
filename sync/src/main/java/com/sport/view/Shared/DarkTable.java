@@ -6,15 +6,21 @@ import javafx.scene.control.TableView;
 
 public class DarkTable {
 
+    // -fx-text-background-color is the looked-up color that default (un-styled) table
+    // cells and labels use for their text fill. Setting it light makes the whole table
+    // readable on the dark theme, even for columns without a custom cell factory.
     private static final String BASE =
             "-fx-background-color: #161b22; -fx-border-color: #30363d;"
-            + "-fx-border-radius: 10; -fx-background-radius: 10; -fx-text-fill: #c9d1d9;";
+            + "-fx-border-radius: 10; -fx-background-radius: 10;"
+            + "-fx-text-fill: #e6edf3; -fx-text-background-color: #e6edf3;";
 
     private static final String ROW =
-            "-fx-background-color: #161b22; -fx-border-color: transparent transparent #21262d transparent;";
+            "-fx-background-color: #161b22; -fx-border-color: transparent transparent #21262d transparent;"
+            + " -fx-text-fill: #e6edf3; -fx-text-background-color: #e6edf3;";
 
     private static final String ROW_SELECTED =
-            "-fx-background-color: #0c2c5e; -fx-border-color: transparent transparent #21262d transparent; -fx-text-fill: #f0f6fc;";
+            "-fx-background-color: #0c2c5e; -fx-border-color: transparent transparent #21262d transparent;"
+            + " -fx-text-fill: #f0f6fc; -fx-text-background-color: #f0f6fc;";
 
     private static final String HEADER =
             "-fx-background-color: #21262d; -fx-border-color: transparent transparent #30363d transparent;";

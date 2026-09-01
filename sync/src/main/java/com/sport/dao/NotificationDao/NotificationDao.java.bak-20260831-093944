@@ -1,0 +1,74 @@
+package com.sport.dao.NotificationDao;
+
+import com.sport.model.NotificationModel.NotificationModel;
+
+import java.util.ArrayList;
+
+/**
+ * In-memory notification feed. Broadcasts (audience "ALL_PLAYERS") are visible
+ * to every player; a specific email audience is visible to that player only.
+ */
+public class NotificationDao {
+
+    public static final String ALL_PLAYERS = "ALL_PLAYERS";
+
+    private static final ArrayList<NotificationModel> list = new ArrayList<>();
+
+    static {
+        // Seed content so the center is populated before any broadcast.
+        list.add(new NotificationModel("n1", "BOOKING CONFIRMED",
+                "Turf Arena Baner is confirmed for Sat, 29 Aug 2026 at 7:00 PM.",
+                "2 minutes ago", "#3fb950", ALL_PLAYERS, false));
+        list.add(new NotificationModel("n2", "TOURNAMENT ALERT",
+                "Pune Turf Cup registrations close soon. 4 team slots left.",
+                "Yesterday", "#8957e5", ALL_PLAYERS, false));
+    }
+
+    /** Add a new notification to the top of the feed. */
+    public static void add(NotificationModel n) {
+        if (n == null) {
+            return;
+        }
+        synchronized (list) {
+            list.add(0, n);
+        }
+    }
+
+    /** Notifications visible to a player (broadcasts + their own). */
+    public static ArrayList<NotificationModel> getForPlayer(String email) {
+        ArrayList<NotificationModel> result = new ArrayList<>();
+        synchronized (list) {
+            for (NotificationModel n : list) {
+                String aud = n.getAudience() == null ? ALL_PLAYERS : n.getAudience();
+                if (ALL_PLAYERS.equals(aud)) {
+                    result.add(n);
+                } else if (email != null && aud.equalsIgnoreCase(email.trim())) {
+                    result.add(n);
+                }
+            }
+        }
+        return result;
+    }
+
+    public static int unreadCount(String email) {
+        int count = 0;
+        for (NotificationModel n : getForPlayer(email)) {
+            if (!n.isRead()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public static void markAllRead(String email) {
+        synchronized (list) {
+            for (NotificationModel n : list) {
+                String aud = n.getAudience() == null ? ALL_PLAYERS : n.getAudience();
+                if (ALL_PLAYERS.equals(aud)
+                        || (email != null && aud.equalsIgnoreCase(email.trim()))) {
+                    n.setRead(true);
+                }
+            }
+        }
+    }
+}
