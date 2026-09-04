@@ -312,4 +312,31 @@ public class VenueController {
         }
         return false;
     }
+
+    /** Looks up a venue listing by name (cloud + local), or null. */
+    public static VenueModel getVenueByName(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            return null;
+        }
+        String target = name.trim();
+        if (VenueFirestoreDao.isAvailable()) {
+            for (VenueModel v : VenueFirestoreDao.getAll()) {
+                if (v.getName() != null && v.getName().equalsIgnoreCase(target)) {
+                    return v;
+                }
+            }
+        }
+        return VenueDao.getByName(target);
+    }
+
+    /** Persists changes to an existing venue listing (cloud + local), matched by name. */
+    public static void updateVenue(VenueModel venue) {
+        if (venue == null || venue.getName() == null || venue.getName().trim().isEmpty()) {
+            return;
+        }
+        VenueDao.update(venue);
+        if (VenueFirestoreDao.isAvailable()) {
+            VenueFirestoreDao.add(venue);
+        }
+    }
 }

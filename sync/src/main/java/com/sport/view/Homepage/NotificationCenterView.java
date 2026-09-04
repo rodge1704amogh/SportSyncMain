@@ -75,7 +75,7 @@ public class NotificationCenterView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox notification(NotificationModel n) {
@@ -116,8 +116,10 @@ public class NotificationCenterView implements Runnable {
         mark.setDisable(read);
         if (!read) {
             mark.setOnAction(e -> {
-                mark.setText("Read ✓");
-                mark.setDisable(true);
+                // Persist read state (cloud + local) for THIS notification only,
+                // then rebuild so the unread stat + bell count update live.
+                com.sport.dao.NotificationDao.NotificationDao.markRead(n.getId(), "PLAYER", AppSession.getEmail());
+                new NotificationCenterView().run();
             });
         }
 

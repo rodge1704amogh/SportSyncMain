@@ -18,9 +18,15 @@ public class WeatherCardView extends VBox {
     private final String sport;
 
     public WeatherCardView(int venueId) {
+        com.sport.model.VenueModel.VenueModel v =
+                com.sport.controller.VenueController.VenueController.getVenueById(venueId);
+        String realArea = (v != null && v.getArea() != null && !v.getArea().trim().isEmpty())
+                ? v.getArea().trim() : null;
+        String realSport = (v != null && v.getSport() != null && !v.getSport().trim().isEmpty())
+                ? v.getSport().trim() : null;
         int idx = venueId >= 1 && venueId <= 6 ? venueId - 1 : 0;
-        this.area = AREAS[idx];
-        this.sport = SPORTS[idx];
+        this.area = realArea != null ? realArea : AREAS[idx];
+        this.sport = realSport != null ? realSport : SPORTS[idx];
 
         setPadding(new Insets(18));
         setStyle(
@@ -33,8 +39,11 @@ public class WeatherCardView extends VBox {
         getChildren().addAll(PremiumUI.title("Live weather • " + area, 20),
                 PremiumUI.small("Fetching live conditions..."));
 
+        final double[] coords = LocationMapView.coordsFor(venueId);
         new Thread(() -> {
-            WeatherModel weather = WeatherApiClient.fetch(area);
+            WeatherModel weather = coords != null
+                    ? WeatherApiClient.fetch(coords[0], coords[1])
+                    : WeatherApiClient.fetch(area);
             Platform.runLater(() -> populate(weather));
         }).start();
     }

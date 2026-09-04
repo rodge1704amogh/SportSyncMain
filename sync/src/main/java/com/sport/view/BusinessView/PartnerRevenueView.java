@@ -154,6 +154,8 @@ public class PartnerRevenueView extends VBox implements Runnable {
         act.setMaxWidth(Double.MAX_VALUE);
 
         Label amt = PremiumUI.title(amount, 16);
+        amt.setWrapText(false);
+        amt.setMinWidth(Region.USE_PREF_SIZE);
         amt.setStyle("-fx-text-fill: " + amountColor + "; -fx-font-weight: bold;");
 
         line.getChildren().addAll(d, act, amt);

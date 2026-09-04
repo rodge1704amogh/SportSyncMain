@@ -15,7 +15,23 @@ public class BusinessDao {
         for (BusinessModel b : businessList) if (b.getId() == id) return b;
         return null;
     }
-    public static void add(BusinessModel business) { businessList.add(business); }
+    public static void add(BusinessModel business) { businessList.add(0, business); }
+
+    /** Replaces the business with the same email (used when an admin approves profile changes). */
+    public static void update(BusinessModel business) {
+        if (business == null || business.getEmail() == null) {
+            return;
+        }
+        for (int i = 0; i < businessList.size(); i++) {
+            if (businessList.get(i).getEmail() != null
+                    && businessList.get(i).getEmail().equalsIgnoreCase(business.getEmail().trim())) {
+                businessList.set(i, business);
+                return;
+            }
+        }
+        businessList.add(0, business);
+    }
+
     public static BusinessModel login(String email, String password) {
         for (BusinessModel b : businessList) {
             if (b.getEmail().equalsIgnoreCase(email) && b.getPassword().equals(password)) return b;

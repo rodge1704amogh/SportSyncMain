@@ -122,6 +122,9 @@ public class CoachSessionsView extends VBox implements Runnable {
             });
 
             for (BookingModel b : mine) {
+                if (b.getStatus() != null && b.getStatus().toUpperCase().contains("CANCEL")) {
+                    continue; // refunded/cancelled - not an active booking
+                }
                 VBox row = PremiumUI.card();
                 row.setPadding(new Insets(12, 14, 12, 14));
 
@@ -144,6 +147,8 @@ public class CoachSessionsView extends VBox implements Runnable {
                 det.setMaxWidth(Double.MAX_VALUE);
 
                 Label amt = PremiumUI.title("\u20b9" + b.getAmount(), 16);
+                amt.setWrapText(false);
+                amt.setMinWidth(Region.USE_PREF_SIZE);
                 amt.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
 
                 line.getChildren().addAll(player, det, amt);
@@ -180,10 +185,15 @@ public class CoachSessionsView extends VBox implements Runnable {
         } else {
             for (SlotModel s : slots) {
                 String sport = s.getSport() == null || s.getSport().isBlank() ? "Coaching" : s.getSport();
+                int waiting = com.sport.controller.WaitlistController.WaitlistController.queueCount(
+                        "Coach Session • " + AppSession.getDisplayName(),
+                        s.getDate(),
+                        com.sport.controller.SlotController.SlotController.slotRangeLabel(s));
                 list.getChildren().add(sessionRow("🕒", sport + " session",
                         safe(s.getDuration()) + " - open for booking",
                         safe(s.getDate()) + "  •  " + safe(s.getTimeSlot()),
-                        "LIVE", "#3fb950"));
+                        waiting > 0 ? waiting + " WAITING" : "LIVE",
+                        waiting > 0 ? "#d29922" : "#3fb950"));
             }
         }
 
@@ -250,7 +260,19 @@ public class CoachSessionsView extends VBox implements Runnable {
             return card;
         }
 
-        BookingModel b = mine.get(0);
+        BookingModel b = null;
+        for (BookingModel x : mine) {
+            if (x.getStatus() == null || !x.getStatus().toUpperCase().contains("CANCEL")) {
+                b = x;
+                break;
+            }
+        }
+        if (b == null) {
+            Label none = PremiumUI.subtitle("No active sessions. Publish slots from Availability to start receiving bookings.");
+            none.setWrapText(true);
+            card.getChildren().addAll(title, none);
+            return card;
+        }
         Label venue = PremiumUI.title(
                 (b.getPlayerName() == null ? "Player" : b.getPlayerName()) + " • " + safe(b.getSport()), 18);
         Label meta = PremiumUI.small(safe(b.getBookingDate()) + "  •  " + safe(b.getTimeSlot())

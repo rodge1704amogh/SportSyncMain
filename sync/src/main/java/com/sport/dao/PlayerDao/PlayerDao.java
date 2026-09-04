@@ -44,7 +44,7 @@ public class PlayerDao {
         }
 
         if (getLocalByEmail(player.getEmail()) == null) {
-            playerList.add(player);
+            playerList.add(0, player); // newest first
         }
     }
 

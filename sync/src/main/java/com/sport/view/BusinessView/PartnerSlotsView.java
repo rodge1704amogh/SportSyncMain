@@ -117,9 +117,12 @@ public class PartnerSlotsView extends VBox implements Runnable {
         for (BusinessModel bz : businesses) {
             String name = bz.getBusinessName() == null ? "Venue" : bz.getBusinessName();
             int slots = 0;
+            int waiting = 0;
             for (SlotModel s : PartnerStats.mySlots()) {
                 if (s.getProviderName() != null && s.getProviderName().equalsIgnoreCase(name)) {
                     slots++;
+                    waiting += com.sport.controller.WaitlistController.WaitlistController
+                            .queueCount(name, s.getDate(), s.getTimeSlot());
                 }
             }
             int bookings = 0;
@@ -130,7 +133,8 @@ public class PartnerSlotsView extends VBox implements Runnable {
             }
             list.getChildren().add(venueSlots("📍 " + name,
                     slotChip(slots + " slots", slots > 0 ? "LIVE" : "NONE", slots > 0 ? "#3fb950" : "#8b949e"),
-                    slotChip(bookings + " bookings", bookings > 0 ? "BOOKED" : "WAITING", bookings > 0 ? "#58a6ff" : "#d29922")));
+                    slotChip(bookings + " bookings", bookings > 0 ? "BOOKED" : "NONE", bookings > 0 ? "#58a6ff" : "#8b949e"),
+                    slotChip(waiting + " waiting", waiting > 0 ? "QUEUE" : "NONE", waiting > 0 ? "#d29922" : "#8b949e")));
         }
         card.getChildren().add(list);
         return card;
@@ -176,7 +180,10 @@ public class PartnerSlotsView extends VBox implements Runnable {
             info.setWrapText(true);
             HBox.setHgrow(info, Priority.ALWAYS);
 
-            Label tag = PremiumUI.badge("LIVE", PremiumUI.GREEN);
+            int waiting = com.sport.controller.WaitlistController.WaitlistController
+                    .queueCount(providerName(), s.getDate(), s.getTimeSlot());
+            Label tag = PremiumUI.badge(waiting > 0 ? waiting + " WAITING" : "LIVE",
+                    waiting > 0 ? "#d29922" : PremiumUI.GREEN);
 
             row.getChildren().addAll(info, tag);
             card.getChildren().add(row);

@@ -15,6 +15,7 @@ import com.sport.view.Shared.LocationMapView;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -64,11 +65,33 @@ public class VenueDetailView implements Runnable {
             return;
         }
 
-        final BusinessModel business = BusinessController.getBusinessById(businessId) != null
-                ? BusinessController.getBusinessById(businessId)
-                : new BusinessModel(1, "Turf Arena Baner", "Rajesh Patil", "rajesh@turfarena.com", "9876543210", 2, "password123");
+        // Sport-adaptive splash (~1.6s): a themed animation matched to the
+        // venue's sport (football, cricket, badminton, ...), then the page.
+        // Brand-new/unknown sports get a generic arena splash but still show
+        // their own sport name, so every venue adapts automatically.
+        com.sport.view.Shared.SportSplashView.play(
+                sportFor(businessId), venueName(), com.sport.view.Shared.SportSplashView.VIEW,
+                this::showVenue);
+    }
 
+    private void showVenue() {
         VenueModel venue = VenueController.getVenueById(businessId);
+
+        // Resolve identity from the venue catalog first (Firestore-aware); only fall
+        // back to the business account, and synthesise one from the venue if it is missing
+        // so newly approved venues (e.g. Legacy Arena) never render as "Turf Arena Baner".
+        BusinessModel resolved = BusinessController.getBusinessById(businessId);
+        String venueTitle = (venue != null && venue.getName() != null && !venue.getName().trim().isEmpty())
+                ? venue.getName().trim()
+                : (resolved != null ? resolved.getBusinessName() : "Venue #" + businessId);
+        String venueArea = (venue != null && venue.getArea() != null && !venue.getArea().trim().isEmpty())
+                ? venue.getArea().trim() : "Pune";
+        final BusinessModel business;
+        if (resolved != null) {
+            business = resolved;
+        } else {
+            business = new BusinessModel(businessId, venueTitle, "Venue Partner", "", "", 1, "password123");
+        }
         int basePrice = venue != null ? venue.getPrice() : basePriceFor(businessId);
         this.venueBasePrice = basePrice;
         String sportLabel = venue != null ? venue.getSport() : sportFor(businessId);
@@ -86,7 +109,7 @@ public class VenueDetailView implements Runnable {
         left.setPrefWidth(770);
         left.getChildren().addAll(
                 photoGalleryCard(venue),
-                heroCard(business, sportLabel, basePrice),
+                heroCard(business, sportLabel, basePrice, venue != null ? venue.getRating() : 0),
                 bookingCard(basePrice),
                 summaryCard());
 
@@ -108,8 +131,8 @@ public class VenueDetailView implements Runnable {
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
-        Homepage.mystage.setTitle("SportSync - " + business.getBusinessName());
+        Homepage.show(root);
+        Homepage.mystage.setTitle("SportSync - " + venueTitle);
     }
 
     private HBox headerRow(BusinessModel business) {
@@ -154,7 +177,7 @@ public class VenueDetailView implements Runnable {
         return card;
     }
 
-    private VBox heroCard(BusinessModel business, String sportLabel, int basePrice) {
+    private VBox heroCard(BusinessModel business, String sportLabel, int basePrice, double venueRating) {
         VBox hero = PremiumUI.glassCard();
         hero.setPadding(new Insets(26));
 
@@ -169,8 +192,13 @@ public class VenueDetailView implements Runnable {
                 badges,
                 PremiumUI.title(business.getBusinessName(), 34),
                 PremiumUI.subtitle(
-                        "⭐ 4.8 (412 reviews) • Managed by " + business.getOwnerName()
-                                + " • Floodlights, parking, changing rooms and digital-pass check-in."
+                        (venueRating > 0
+                                ? String.format(java.util.Locale.ROOT, "⭐ %.1f player rating", venueRating)
+                                : "⭐ New venue — be one of the first to book")
+                        + (business != null && business.getOwnerName() != null && !business.getOwnerName().trim().isEmpty()
+                                && !"Venue Partner".equals(business.getOwnerName())
+                            ? " • Managed by " + business.getOwnerName() : "")
+                        + " • Floodlights, parking, changing rooms and digital-pass check-in."
                 )
         );
         return hero;
@@ -267,7 +295,7 @@ public class VenueDetailView implements Runnable {
             chip.setOnAction(e -> {
                 selectedSlot = slotTime;
                 slotPrice = price;
-                restyle(slotChips, chip);
+                applySlotAvailability();
                 refreshTotal();
             });
 
@@ -300,7 +328,7 @@ public class VenueDetailView implements Runnable {
                             s.getTimeSlot() == null ? "" : s.getTimeSlot().trim()))
                     .count();
             if (open <= 0) {
-                slotStatusLabel.setText("All published hours on " + selectedDate + " are booked. Try another date.");
+                slotStatusLabel.setText("All published hours on " + selectedDate + " are booked. Pick a sold-out hour and Join Waitlist below.");
                 slotStatusLabel.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
             } else {
                 slotStatusLabel.setText(open + " published hour(s) open on " + selectedDate + ".");
@@ -311,8 +339,9 @@ public class VenueDetailView implements Runnable {
     }
 
     /**
-     * Marks any slot that is already booked for the currently selected date as
-     * disabled ("BOOKED"), so another player cannot book the same slot again.
+     * Marks sold-out slots visually but keeps them SELECTABLE, so a player can
+     * still pick a booked hour and join its waitlist. Checkout stays guarded
+     * server-side via BookingController.isSlotBooked.
      */
     private void applySlotAvailability() {
         for (javafx.scene.Node node : slotChips.getChildren()) {
@@ -325,16 +354,15 @@ public class VenueDetailView implements Runnable {
 
             boolean booked = BookingController.isSlotBooked(venueName(), selectedDate, slotTime);
 
-            chip.setDisable(booked);
             if (booked) {
-                chip.setSelected(false);
-                chip.setStyle("-fx-background-color: #21262d; -fx-text-fill: #6b7280;"
-                        + " -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14;"
-                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
-                if (slotTime.equals(selectedSlot)) {
-                    selectedSlot = null;
-                    refreshTotal();
+                if (!chip.getText().contains("SOLD OUT")) {
+                    chip.setText(chip.getText() + "  •  SOLD OUT");
                 }
+                chip.setStyle("-fx-background-color: #21262d; -fx-text-fill: #f85149;"
+                        + " -fx-border-color: #f85149; -fx-background-radius: 14; -fx-border-radius: 14;"
+                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
+            } else {
+                styleChip(chip, chip.isSelected());
             }
         }
     }
@@ -378,12 +406,14 @@ public class VenueDetailView implements Runnable {
             if (players > 1) {
                 players--;
                 count.setText(players + " players");
+                refreshTotal(); // keep the booking summary/checkout total in sync live
             }
         });
         plus.setOnAction(e -> {
             if (players < 22) {
                 players++;
                 count.setText(players + " players");
+                refreshTotal(); // keep the booking summary/checkout total in sync live
             }
         });
 
@@ -457,13 +487,37 @@ public class VenueDetailView implements Runnable {
                     selectedDuration, players, slotPrice * selectedDuration, "VENUE_DETAIL").run();
         });
 
-        card.getChildren().addAll(top, summaryLine, checkout);
+        Button waitlistBtn = new Button("Join Waitlist (notify me if this sells out)");
+        waitlistBtn.setMaxWidth(Double.MAX_VALUE);
+        waitlistBtn.setStyle(
+                "-fx-background-color: #21262d; -fx-text-fill: #d29922; -fx-font-weight: bold;"
+                        + " -fx-font-size: 13px; -fx-padding: 11 18; -fx-background-radius: 8px;"
+                        + " -fx-border-color: #d29922; -fx-border-radius: 8px; -fx-cursor: hand;");
+        waitlistBtn.setOnAction(e -> openJoinWaitlist());
+
+        card.getChildren().addAll(top, summaryLine, checkout, waitlistBtn);
         return card;
     }
 
+    /** Join-waitlist modal: queue a sold-out slot; option for zero-touch auto-booking. */
+    private void openJoinWaitlist() {
+        com.sport.view.Shared.WaitlistJoinDialog.open(
+                venueName(), sportFor(businessId), selectedDate, selectedSlot,
+                selectedDuration, players, slotPrice * selectedDuration, null);
+    }
+
     private String venueName() {
+        // Prefer the venue catalog (Firestore-aware, drives the photos) so newly
+        // added venues like Legacy Arena resolve to their real name.
+        VenueModel venue = VenueController.getVenueById(businessId);
+        if (venue != null && venue.getName() != null && !venue.getName().trim().isEmpty()) {
+            return venue.getName().trim();
+        }
         BusinessModel business = BusinessController.getBusinessById(businessId);
-        return business != null ? business.getBusinessName() : "Turf Arena Baner";
+        if (business != null && business.getBusinessName() != null && !business.getBusinessName().trim().isEmpty()) {
+            return business.getBusinessName().trim();
+        }
+        return "Venue #" + businessId;
     }
 
     private VBox venueFactsCard(BusinessModel business) {
@@ -595,6 +649,12 @@ public class VenueDetailView implements Runnable {
     }
 
     private String sportFor(int id) {
+        // Resolve the real sport from the venue catalog so new venues don't
+        // fall back to the seeded id-1 (Football) label.
+        VenueModel venue = VenueController.getVenueById(id);
+        if (venue != null && venue.getSport() != null && !venue.getSport().trim().isEmpty()) {
+            return venue.getSport().trim();
+        }
         if (id == 2) {
             return "Badminton";
         }
@@ -610,6 +670,6 @@ public class VenueDetailView implements Runnable {
         if (id == 6) {
             return "Gaming";
         }
-        return "Football / Box Cricket";
+        return "Sport";
     }
 }

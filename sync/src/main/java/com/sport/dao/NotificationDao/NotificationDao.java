@@ -143,6 +143,43 @@ public class NotificationDao {
         }
     }
 
+    /**
+     * Mark a SINGLE notification as read (persisted to cloud + local), unlike
+     * markAllRead. Only marks it if it belongs to this role/email. Returns true
+     * when a notification was actually marked.
+     */
+    public static boolean markRead(String id, String role, String email) {
+        if (id == null || id.trim().isEmpty()) {
+            return false;
+        }
+        String r = role == null ? "" : role.trim().toUpperCase();
+        String target = id.trim();
+        boolean marked = false;
+
+        synchronized (localList) {
+            for (NotificationModel n : localList) {
+                if (n.getId() != null && n.getId().trim().equalsIgnoreCase(target)
+                        && !n.isRead() && visibleTo(n, r, email)) {
+                    n.setRead(true);
+                    marked = true;
+                }
+            }
+        }
+
+        if (cloud()) {
+            final String fid = target;
+            new Thread(() -> {
+                for (NotificationModel n : NotificationFirestoreDao.getAll()) {
+                    if (n.getId() != null && n.getId().trim().equalsIgnoreCase(fid)) {
+                        NotificationFirestoreDao.markRead(fid);
+                        break;
+                    }
+                }
+            }, "notif-read-one").start();
+        }
+        return marked;
+    }
+
     private static ArrayList<NotificationModel> snapshotLocal() {
         synchronized (localList) {
             return new ArrayList<>(localList);

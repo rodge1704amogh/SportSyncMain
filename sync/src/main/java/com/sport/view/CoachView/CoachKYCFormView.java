@@ -44,6 +44,16 @@ public class CoachKYCFormView implements Runnable {
         form.setHgap(18);
         form.setVgap(16);
 
+        // Use the full screen width: label column stays compact, the input
+        // column grows to fill the remaining space (no empty right half).
+        ColumnConstraints labelCol = new ColumnConstraints();
+        labelCol.setMinWidth(160);
+        labelCol.setHgrow(Priority.NEVER);
+        ColumnConstraints fieldCol = new ColumnConstraints();
+        fieldCol.setMinWidth(260);
+        fieldCol.setHgrow(Priority.ALWAYS);
+        form.getColumnConstraints().addAll(labelCol, fieldCol);
+
         TextField name = input("Full legal name");
         TextField email = input("Login email (used to sign in after approval)");
         PasswordField password = new PasswordField();
@@ -180,6 +190,15 @@ public class CoachKYCFormView implements Runnable {
         form.add(label("Certificates *"), 0, 13);
         form.add(certCell, 1, 13);
 
+        // Stretch every input in column 1 so the form fills the full width.
+        for (javafx.scene.Node n : form.getChildren()) {
+            Integer col = GridPane.getColumnIndex(n);
+            if (col != null && col == 1 && n instanceof Region) {
+                GridPane.setHgrow(n, Priority.ALWAYS);
+                ((Region) n).setMaxWidth(Double.MAX_VALUE);
+            }
+        }
+
         Label msg = new Label();
         msg.setWrapText(true);
 
@@ -286,7 +305,7 @@ public class CoachKYCFormView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private void goBack() {
@@ -322,6 +341,8 @@ public class CoachKYCFormView implements Runnable {
         control.setPrefWidth(320);
         control.setStyle(
                 "-fx-background-color: #1c2333;" +
+                "-fx-control-inner-background: #1c2333;" +
+                "-fx-text-base-color: #c9d1d9;" +
                 "-fx-text-fill: #c9d1d9;" +
                 "-fx-border-color: #30363d;" +
                 "-fx-border-radius: 10px;" +

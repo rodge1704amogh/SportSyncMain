@@ -10,6 +10,8 @@ import com.sport.view.Homepage.HomeView;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PasswordFieldBox;
+import com.sport.view.Shared.TermsAndConditions;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -75,10 +77,10 @@ public class PlayerLoginView implements Runnable {
         }
 
         TextField txtEmail = input("Email Address", "aarav@example.com");
-        PasswordField txtPass = password("Password", "password123");
+        PasswordFieldBox txtPass = new PasswordFieldBox("password123");
 
-        CheckBox remember = new CheckBox("Remember this demo login");
-        remember.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+        CheckBox agreeTerms = TermsAndConditions.checkBox(TermsAndConditions.PLAYER);
+        HBox termsRow = TermsAndConditions.row(TermsAndConditions.PLAYER, agreeTerms);
 
         Button loginBtn = primaryButton("Sign In as Player");
         loginBtn.setOnAction(e -> {
@@ -87,6 +89,10 @@ public class PlayerLoginView implements Runnable {
 
             if (email.isEmpty() || password.isEmpty()) {
                 showError(msg, "Please enter email and password.");
+                return;
+            }
+            if (!agreeTerms.isSelected()) {
+                showError(msg, "Please accept the Terms & Conditions before signing in.");
                 return;
             }
 
@@ -136,7 +142,7 @@ public class PlayerLoginView implements Runnable {
                 subtitle,
                 fieldLabel("Email"), txtEmail,
                 fieldLabel("Password"), txtPass,
-                remember,
+                termsRow,
                 msg,
                 loginBtn,
                 formActions,
@@ -159,7 +165,7 @@ public class PlayerLoginView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox switchRoleBox() {

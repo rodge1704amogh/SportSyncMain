@@ -36,6 +36,10 @@ public class BookingsView implements Runnable {
         int paidValue = 0;
 
         for (BookingModel booking : bookings) {
+            String st = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase();
+            if (st.contains("CANCEL")) {
+                continue; // refunded - not a live pass, not pending payment
+            }
             if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
                 confirmed++;
                 paidValue += booking.getAmount();
@@ -92,7 +96,7 @@ public class BookingsView implements Runnable {
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - My Bookings");
     }
 
@@ -173,19 +177,26 @@ public class BookingsView implements Runnable {
 
         VBox right = new VBox(8);
         right.setAlignment(Pos.CENTER_RIGHT);
+        right.setMinWidth(150);
 
         Label amount = PremiumUI.title("₹" + booking.getAmount(), 18);
-        amount.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+        amount.setWrapText(false);
+        amount.setMinWidth(Region.USE_PREF_SIZE);
+        amount.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
 
         String payment = booking.getPaymentStatus() == null ? "PENDING" : booking.getPaymentStatus().toUpperCase();
         String paymentColor = "PAID".equals(payment) ? "#3fb950" : ("FAILED".equals(payment) ? "#f85149" : "#d29922");
         String status = booking.getStatus() == null ? "PENDING" : booking.getStatus().toUpperCase();
 
-        right.getChildren().addAll(amount,
-                PremiumUI.badge(status + " • " + payment, paymentColor));
+        Label statusBadge = PremiumUI.badge(status + " • " + payment, paymentColor);
+        statusBadge.setWrapText(false);
+        statusBadge.setMinWidth(Region.USE_PREF_SIZE);
+
+        right.getChildren().addAll(amount, statusBadge);
 
         if ("PAID".equalsIgnoreCase(payment)) {
             Button pass = PremiumUI.ghostButton("View Pass");
+            pass.setMaxWidth(Double.MAX_VALUE);
             pass.setOnAction(e -> {
                 javafx.scene.control.Alert passAlert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
                 passAlert.setTitle("SportSync Digital Pass");
@@ -203,8 +214,21 @@ public class BookingsView implements Runnable {
             right.getChildren().add(pass);
         } else {
             Button pay = PremiumUI.primaryButton("Pay Now");
+            pay.setMaxWidth(Double.MAX_VALUE);
             pay.setOnAction(e -> new PaymentView(booking).run());
             right.getChildren().add(pay);
+        }
+
+        if (!"CANCELLED".equals(status)) {
+            Button cancel = PremiumUI.ghostButton("Cancel Booking");
+            cancel.setMaxWidth(Double.MAX_VALUE);
+            cancel.setStyle(cancel.getStyle() + "; -fx-text-fill: #f85149; -fx-border-color: #f85149;");
+            cancel.setOnAction(e -> {
+                BookingController.cancelBooking(booking.getBookingId());
+                com.sport.controller.WaitlistController.WaitlistController.process();
+                new BookingsView().run();
+            });
+            right.getChildren().add(cancel);
         }
 
         line.getChildren().addAll(icon, info, PremiumUI.spacer(), right);

@@ -78,6 +78,43 @@ public class CoachController {
         CoachDao.add(coach);
     }
 
+    /** Persists changes to an existing coach (local + Firestore) keyed by email. */
+    public static void updateCoach(CoachModel coach) {
+        if (coach == null || coach.getEmail() == null) {
+            return;
+        }
+        if (CoachFirestoreDao.isAvailable()) {
+            CoachFirestoreDao.add(coach);
+        }
+        CoachDao.update(coach);
+    }
+
+    /**
+     * Sets a new password for the coach with the given email (forgot-password flow).
+     * Persists to Firestore (if available) and updates the in-memory list.
+     * @return true if the account was found and updated.
+     */
+    public static boolean resetPassword(String email, String newPassword) {
+        if (email == null || email.trim().isEmpty()
+                || newPassword == null || newPassword.trim().length() < 4) {
+            return false;
+        }
+        CoachModel coach = getCoachByEmail(email);
+        if (coach == null) {
+            return false;
+        }
+        coach.setPassword(newPassword);
+        if (CoachFirestoreDao.isAvailable()) {
+            CoachFirestoreDao.add(coach);
+        }
+        for (CoachModel c : CoachDao.getAll()) {
+            if (c.getEmail() != null && c.getEmail().equalsIgnoreCase(email.trim())) {
+                c.setPassword(newPassword);
+            }
+        }
+        return true;
+    }
+
     public static boolean login(String email, String password) {
         return authenticate(email, password) != null;
     }

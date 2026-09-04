@@ -45,7 +45,14 @@ public final class PlatformStats {
     /** Total confirmed bookings made so far (venues + coaching sessions). */
     public static int bookingCount() {
         try {
-            return BookingController.getAllBookings().size();
+            int n = 0;
+            for (BookingModel b : BookingController.getAllBookings()) {
+                String st = b.getStatus();
+                if (st == null || !st.toUpperCase().contains("CANCEL")) {
+                    n++;
+                }
+            }
+            return n;
         } catch (Exception e) {
             return 0;
         }
@@ -74,6 +81,10 @@ public final class PlatformStats {
         long sum = 0;
         try {
             for (BookingModel b : BookingController.getAllBookings()) {
+                String st = b.getStatus();
+                if (st != null && st.toUpperCase().contains("CANCEL")) {
+                    continue; // refunded - excluded from revenue
+                }
                 String ps = b.getPaymentStatus();
                 boolean unpaid = ps != null && ps.toLowerCase().contains("unpaid");
                 if (!unpaid) {
@@ -146,6 +157,74 @@ public final class PlatformStats {
         } catch (Exception ignore) {
         }
         return n == 0 ? 0 : sum / n;
+    }
+
+    /** Distinct sports offered across real venues (0 when there are no venues). */
+    public static int sportCount() {
+        try {
+            java.util.Set<String> sports = new java.util.HashSet<>();
+            for (VenueModel v : VenueController.getAllVenues()) {
+                if (v.getSport() != null && !v.getSport().trim().isEmpty()
+                        && !"Multi-Sport".equalsIgnoreCase(v.getSport().trim())) {
+                    sports.add(v.getSport().trim().toLowerCase(Locale.ROOT));
+                }
+            }
+            return sports.size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Lowest hourly price across venues with a real price (> 0); 0 when none. */
+    public static int minVenuePrice() {
+        try {
+            int min = 0;
+            for (VenueModel v : VenueController.getAllVenues()) {
+                int price = v.getPrice();
+                if (price > 0 && (min == 0 || price < min)) {
+                    min = price;
+                }
+            }
+            return min;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Published venue slots that are still open (not booked), live. */
+    public static int openSlotsTotal() {
+        int open = 0;
+        try {
+            for (VenueModel v : VenueController.getAllVenues()) {
+                String name = v.getName();
+                if (name == null) {
+                    continue;
+                }
+                for (com.sport.model.SlotModel.SlotModel slot
+                        : com.sport.controller.SlotController.SlotController.getVenueSlots(name)) {
+                    String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(slot);
+                    if (!BookingController.isSlotBooked(name, slot.getDate(), range)) {
+                        open++;
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return open;
+    }
+
+    public static String sportLabel() {
+        return String.valueOf(sportCount());
+    }
+
+    public static String openSlotsLabel() {
+        return String.valueOf(openSlotsTotal());
+    }
+
+    /** e.g. "Rs.400+"; "New" when no priced venues exist yet. */
+    public static String minPriceLabel() {
+        int min = minVenuePrice();
+        return min > 0 ? "\u20b9" + min + "+" : "New";
     }
 
     /* ---- display helpers (real numbers, honest "0" when empty) ---- */

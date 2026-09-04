@@ -55,8 +55,8 @@ public class NavigationMenuView implements Runnable {
         HBox stats = new HBox(16);
         stats.getChildren().addAll(
                 PremiumUI.statCard("4", "User roles", PremiumUI.BLUE),
-                PremiumUI.statCard("26+", "Player screens", PremiumUI.GREEN),
-                PremiumUI.statCard("DAO", "Architecture", PremiumUI.PURPLE),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.venueLabel(), "Live venues", PremiumUI.GREEN),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.bookingsLabel(), "Bookings made", PremiumUI.PURPLE),
                 PremiumUI.statCard("JavaFX", "Frontend", PremiumUI.GOLD)
         );
 
@@ -145,7 +145,7 @@ public class NavigationMenuView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox modulePanel(String titleText, String subtitleText, String color) {
@@ -218,16 +218,7 @@ public class NavigationMenuView implements Runnable {
 
         row.getChildren().addAll(moduleLabel, descLabel, accessLabel, actionBtn);
 
-        row.setOnMouseEntered(e -> {
-            row.setScaleX(1.01);
-            row.setScaleY(1.01);
-        });
-
-        row.setOnMouseExited(e -> {
-            row.setScaleX(1.0);
-            row.setScaleY(1.0);
-        });
-
+        // Hover scale animation removed: rows no longer change size on mouse-over.
         return row;
     }
 

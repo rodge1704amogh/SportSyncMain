@@ -17,6 +17,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -75,7 +76,7 @@ public class TournamentsView implements Runnable {
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Tournaments");
 
         loadAsync();
@@ -336,19 +337,100 @@ public class TournamentsView implements Runnable {
                 isOpen ? "#3fb950" : "#8b949e"));
         right.getChildren().add(PremiumUI.badge(organizerRole, roleColor));
 
+        // ---- Live registration state (real, persisted) ----
+        int registered = TournamentController.registeredCount(tournament.getTournamentId());
+        int maxTeams = tournament.getMaxTeams();
+        boolean full = maxTeams > 0 && registered >= maxTeams;
+        boolean already = TournamentController.hasPlayerRegistered(
+                tournament.getTournamentId(), AppSession.getEmail(), AppSession.getDisplayName());
+
+        String countLabel = (maxTeams > 0) ? (registered + " / " + maxTeams + " teams") : (registered + " teams");
+        right.getChildren().add(PremiumUI.badge(countLabel, full ? "#8b949e" : "#2ea043"));
+
         if (isOpen) {
-            Button register = PremiumUI.primaryButton("Register Team");
-            register.setOnAction(e -> {
-                Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                alert.setTitle("Team Registered");
-                alert.setHeaderText(tournament.getName());
-                alert.setContentText("Your team is in for " + tournament.getTournamentId() + "!\n\n"
-                        + "Entry: " + tournament.getEntryFee() + "\n"
-                        + "Organizer: " + tournament.getOrganizerName() + "\n\n"
-                        + "Fixtures will be published once registration closes.");
-                alert.showAndWait();
-            });
-            right.getChildren().add(register);
+            if (already) {
+                Button done = PremiumUI.ghostButton("✓ You're registered");
+                done.setDisable(true);
+                right.getChildren().add(done);
+            } else if (full) {
+                Button fullBtn = PremiumUI.ghostButton("Registration full");
+                fullBtn.setDisable(true);
+                right.getChildren().add(fullBtn);
+            } else {
+                int entryFee = TournamentController.entryFeeAmount(tournament.getEntryFee());
+                String regLabel = entryFee > 0
+                        ? "Register & Pay " + "₹" + entryFee
+                        : "Register Team";
+                Button register = PremiumUI.primaryButton(regLabel);
+register.setOnAction(e -> {
+                    String defaultTeam = AppSession.getDisplayName() == null || AppSession.getDisplayName().isEmpty()
+                            ? "My Team" : AppSession.getDisplayName().trim() + "'s Team";
+                    TextInputDialog dialog = new TextInputDialog(defaultTeam);
+                    dialog.setTitle("Register your team");
+                    dialog.setHeaderText(tournament.getName());
+                    dialog.setContentText("Team / captain name:");
+                    String teamName = dialog.showAndWait().orElse(null);
+                    if (teamName == null) {
+                        return; // cancelled
+                    }
+
+                    // Validate eligibility BEFORE taking money.
+                    String eligibility = TournamentController.registrationEligibility(
+                            tournament.getTournamentId(), AppSession.getEmail(), AppSession.getDisplayName());
+                    if (!"OK".equals(eligibility)) {
+                        Alert blocked = new Alert(Alert.AlertType.WARNING);
+                        blocked.setTitle("Registration not completed");
+                        blocked.setHeaderText(tournament.getName());
+                        String m = "ALREADY".equals(eligibility) ? "You have already registered a team for this tournament."
+                                : "FULL".equals(eligibility) ? "Sorry, all " + maxTeams + " team slots are taken."
+                                : "CLOSED".equals(eligibility) ? "Registration for this tournament is closed."
+                                : "This tournament could not be found. It may have been removed.";
+                        blocked.setContentText(m);
+                        blocked.showAndWait();
+                        new TournamentsView().run();
+                        return;
+                    }
+
+                    int fee = TournamentController.entryFeeAmount(tournament.getEntryFee());
+                    if (fee <= 0) {
+                        // Free tournament: register immediately (persisted).
+                        String result = TournamentController.registerTeam(
+                                tournament.getTournamentId(), teamName,
+                                AppSession.getDisplayName(), AppSession.getEmail());
+                        Alert alert;
+                        if ("OK".equals(result)) {
+                            alert = new Alert(Alert.AlertType.INFORMATION);
+                            alert.setTitle("Team registered");
+                            alert.setHeaderText(tournament.getName());
+                            alert.setContentText("Your team is officially in for " + tournament.getTournamentId() + "!\n\n"
+                                    + "Entry: " + tournament.getEntryFee() + "\n"
+                                    + "Organizer: " + tournament.getOrganizerName() + "\n\n"
+                                    + "Fixtures will be published once registration closes.");
+                        } else {
+                            alert = new Alert(Alert.AlertType.WARNING);
+                            alert.setTitle("Registration not completed");
+                            alert.setHeaderText(tournament.getName());
+                            alert.setContentText("Could not complete registration. Please try again.");
+                        }
+                        alert.showAndWait();
+                        new TournamentsView().run(); // refresh counts live
+                    } else {
+                        // Paid tournament: collect the entry fee securely. The team is
+                        // finalized only after successful payment (PaymentView hook).
+                        new PaymentView(
+                                "Tournament Entry • " + tournament.getName(),
+                                tournament.getSport() + " Tournament • Team Registration",
+                                tournament.getDate(),
+                                tournament.getSlot(),
+                                1,
+                                1,
+                                fee,
+                                "TOURNAMENT_ENTRY|" + tournament.getTournamentId() + "|" + teamName
+                        ).run();
+                    }
+                });
+                right.getChildren().add(register);
+            }
         }
 
         line.getChildren().addAll(icon, info, PremiumUI.spacer(), right);

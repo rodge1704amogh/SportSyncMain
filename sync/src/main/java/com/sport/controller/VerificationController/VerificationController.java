@@ -9,6 +9,7 @@ import com.sport.dao.VerificationDao.VerificationDao;
 import com.sport.dao.VerificationDao.VerificationFirestoreDao;
 import com.sport.model.BusinessModel.BusinessModel;
 import com.sport.model.CoachModel.CoachModel;
+import com.sport.model.VenueModel.VenueModel;
 import com.sport.model.VerificationModel.VerificationModel;
 import com.sport.view.Shared.DemoState;
 
@@ -155,6 +156,22 @@ public class VerificationController {
             return;
         }
 
+        VerificationModel request = findRequest(type, email);
+
+        // An approved user editing their own form -> changes must be approved
+        // before they are published to the live profile / listing.
+        if (request != null && "PENDING_CHANGES".equalsIgnoreCase(request.getStatus())) {
+            if ("APPROVED".equalsIgnoreCase(decision)) {
+                publishChanges(request);
+            } else if ("REJECTED".equalsIgnoreCase(decision)) {
+                discardChanges(request);
+            } else {
+                return;
+            }
+            persist(request);
+            return;
+        }
+
         if (VerificationFirestoreDao.isAvailable()) {
             VerificationFirestoreDao.updateStatus(email, decision);
         }
@@ -172,8 +189,232 @@ public class VerificationController {
         }
     }
 
+    // ------------------------------------------------------------------
+    //  Profile review & edit (approved partners/coaches)
+    // ------------------------------------------------------------------
+
+    /**
+     * Coach edits their own approved KYC form. The new values are stored as a
+     * draft and the request moves to "PENDING_CHANGES" until an admin approves.
+     */
+    public static boolean submitCoachEdits(String email, String sport, String city, String phone,
+                                           String summary, java.util.List<String> certificates) {
+        VerificationModel request = findRequest("COACH", email);
+        if (request == null) {
+            return false;
+        }
+        request.setDraftSport(sport);
+        request.setDraftCity(city);
+        request.setDraftPhone(phone);
+        request.setDraftSummary(summary);
+        if (certificates != null) {
+            java.util.ArrayList<String> copy = new java.util.ArrayList<>();
+            for (String c : certificates) {
+                if (c != null && !c.trim().isEmpty()) {
+                    copy.add(c);
+                }
+            }
+            request.setDraftCertificates(copy);
+        }
+        request.setStatus("PENDING_CHANGES");
+        persist(request);
+        return true;
+    }
+
+    /**
+     * Partner edits their own approved onboarding form. The new values are stored
+     * as a draft and the request moves to "PENDING_CHANGES" until an admin approves.
+     */
+    public static boolean submitPartnerEdits(String email, String orgName, String sport, String city,
+                                             String phone, String locationUrl, String summary,
+                                             java.util.List<String> photos) {
+        VerificationModel request = findRequest("PARTNER", email);
+        if (request == null) {
+            return false;
+        }
+        request.setDraftOrgName(orgName);
+        request.setDraftSport(sport);
+        request.setDraftCity(city);
+        request.setDraftPhone(phone);
+        request.setDraftLocationUrl(locationUrl);
+        request.setDraftSummary(summary);
+        if (photos != null) {
+            java.util.ArrayList<String> copy = new java.util.ArrayList<>();
+            for (String p : photos) {
+                if (p != null && !p.trim().isEmpty()) {
+                    copy.add(p);
+                }
+            }
+            request.setDraftPhotos(copy);
+        }
+        request.setStatus("PENDING_CHANGES");
+        persist(request);
+        return true;
+    }
+
+    /** Extracts "Key: value" entries from a summary string (case-insensitive key). */
+    public static String summaryField(String summary, String key) {
+        if (summary == null || key == null) {
+            return "";
+        }
+        for (String part : summary.split("\\|")) {
+            String p = part.trim();
+            if (p.isEmpty()) {
+                continue;
+            }
+            int idx = p.indexOf(':');
+            if (idx > 0 && p.substring(0, idx).trim().equalsIgnoreCase(key.trim())) {
+                return p.substring(idx + 1).trim();
+            }
+        }
+        return "";
+    }
+
+    /** Writes a request back to both stores (local + Firestore), keyed by email. */
+    private static void persist(VerificationModel request) {
+        if (request == null) {
+            return;
+        }
+        if (VerificationFirestoreDao.isAvailable()) {
+            VerificationFirestoreDao.add(request);
+        }
+        VerificationDao.add(request);
+    }
+
+    /** Copies the pending draft into the published fields, clears the draft. */
+    private static void applyDraft(VerificationModel request) {
+        if (request.getDraftOrgName() != null) {
+            request.setOrgName(request.getDraftOrgName());
+        }
+        if (request.getDraftSport() != null) {
+            request.setSport(request.getDraftSport());
+        }
+        if (request.getDraftCity() != null) {
+            request.setCity(request.getDraftCity());
+        }
+        if (request.getDraftPhone() != null) {
+            request.setPhone(request.getDraftPhone());
+        }
+        if (request.getDraftLocationUrl() != null) {
+            request.setLocationUrl(request.getDraftLocationUrl());
+        }
+        if (request.getDraftSummary() != null) {
+            request.setSummary(request.getDraftSummary());
+        }
+        if (request.getDraftPhotos() != null) {
+            request.setPhotos(request.getDraftPhotos());
+        }
+        if (request.getDraftCertificates() != null) {
+            request.setCertificates(request.getDraftCertificates());
+        }
+        clearDraft(request);
+    }
+
+    private static void clearDraft(VerificationModel request) {
+        request.setDraftSummary(null);
+        request.setDraftSport(null);
+        request.setDraftCity(null);
+        request.setDraftPhone(null);
+        request.setDraftOrgName(null);
+        request.setDraftLocationUrl(null);
+        request.setDraftPhotos(null);
+        request.setDraftCertificates(null);
+    }
+
+    /** Approve the pending change: publish the draft and update the live account/listing. */
+    private static void publishChanges(VerificationModel request) {
+        String oldOrgName = request.getOrgName();
+        applyDraft(request);
+        request.setStatus("APPROVED");
+        if ("COACH".equalsIgnoreCase(request.getType())) {
+            updateCoachLive(request);
+        } else {
+            updatePartnerLive(request, oldOrgName);
+        }
+    }
+
+    /** Reject the pending change: discard the draft and keep the published form. */
+    private static void discardChanges(VerificationModel request) {
+        clearDraft(request);
+        request.setStatus("APPROVED");
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    /** Applies published (approved) values to the coach's live profile. */
+    private static void updateCoachLive(VerificationModel req) {
+        CoachModel coach = CoachController.getCoachByEmail(req.getEmail());
+        if (coach == null) {
+            provisionCoachAccount(req);
+            return;
+        }
+        if (notBlank(req.getSport())) {
+            coach.setSport(req.getSport().trim());
+        }
+        if (notBlank(req.getCity())) {
+            coach.setLocation(req.getCity().trim());
+        }
+        coach.setBio(coach.getSport() + " coach"
+                + (notBlank(req.getSummary()) ? ". " + req.getSummary().trim() : ""));
+        CoachController.updateCoach(coach);
+    }
+
+    /** Applies published (approved) values to the partner's account + venue listing. */
+    private static void updatePartnerLive(VerificationModel req, String oldOrgName) {
+        String venueName = notBlank(req.getOrgName()) ? req.getOrgName().trim()
+                : (notBlank(oldOrgName) ? oldOrgName.trim() : req.getName());
+
+        BusinessModel business = BusinessController.getBusinessByEmail(req.getEmail());
+        if (business == null) {
+            provisionPartnerAccount(req);
+            return;
+        }
+        business.setBusinessName(venueName);
+        if (notBlank(req.getPhone())) {
+            business.setPhone(req.getPhone().trim());
+        }
+        if (notBlank(req.getLocationUrl())) {
+            business.setLocationUrl(req.getLocationUrl().trim());
+        }
+        if (req.getPhotos() != null && !req.getPhotos().isEmpty()) {
+            business.setPhotos(req.getPhotos());
+        }
+        BusinessController.updateBusiness(business);
+
+        VenueModel venue = VenueController.getVenueByName(oldOrgName);
+        if (venue == null) {
+            venue = VenueController.getVenueByName(venueName);
+        }
+        if (venue != null) {
+            if (notBlank(req.getSport())) {
+                venue.setSport(req.getSport().trim());
+            }
+            if (notBlank(req.getCity())) {
+                venue.setArea(req.getCity().trim());
+            }
+            venue.setPrice(extractBasePrice(req.getSummary()));
+            if (notBlank(req.getLocationUrl())) {
+                venue.setLocationUrl(req.getLocationUrl().trim());
+            }
+            if (req.getPhotos() != null && !req.getPhotos().isEmpty()) {
+                venue.setPhotos(req.getPhotos());
+            }
+            if (!venueName.equalsIgnoreCase(venue.getName()) && !VenueController.hasVenueNamed(venueName)) {
+                venue.setName(venueName);
+            }
+            VenueController.updateVenue(venue);
+        } else {
+            String sport = notBlank(req.getSport()) ? req.getSport().trim() : "Multi-Sport";
+            String area = notBlank(req.getCity()) ? req.getCity().trim() : "Pune";
+            VenueController.registerApprovedVenue(venueName, sport, area, extractBasePrice(req.getSummary()),
+                    "VENUE", req.getLocationUrl(), req.getImageData(), req.getPhotos());
+        }
+    }
+
     /** Locate the full verification request (local + cloud) for an applicant. */
-    private static VerificationModel findRequest(String type, String email) {
+    public static VerificationModel findRequest(String type, String email) {
         String target = email.trim().toLowerCase();
         for (VerificationModel v : getAllRequests()) {
             if (v.getEmail() != null && v.getEmail().trim().toLowerCase().equals(target)

@@ -94,6 +94,9 @@ public class PartnerBookingsView extends VBox implements Runnable {
         for (BookingModel b : mine) {
             String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
             String status = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            if (status.contains("CANCEL")) {
+                continue; // refunded - neither awaiting nor collected revenue
+            }
             if (pay.contains("UNPAID") || status.contains("PENDING")) {
                 awaiting++;
             } else {
@@ -154,12 +157,15 @@ public class PartnerBookingsView extends VBox implements Runnable {
                 String amount = "\u20b9" + b.getAmount();
 
                 String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
-                String status = pay.contains("UNPAID") ? "PENDING PAYMENT"
-                        : (b.getStatus() == null ? "CONFIRMED" : b.getStatus().toUpperCase());
-                String color = pay.contains("UNPAID") ? "#d29922"
-                        : (status.contains("COMPLETED") ? "#58a6ff" : "#3fb950");
+                boolean cancelled = b.getStatus() != null && b.getStatus().toUpperCase().contains("CANCEL");
+                String status = cancelled ? "CANCELLED"
+                        : (pay.contains("UNPAID") ? "PENDING PAYMENT"
+                        : (b.getStatus() == null ? "CONFIRMED" : b.getStatus().toUpperCase()));
+                String color = cancelled ? "#8b949e"
+                        : (pay.contains("UNPAID") ? "#d29922"
+                        : (status.contains("COMPLETED") ? "#58a6ff" : "#3fb950"));
 
-                list.getChildren().add(bookingRow(player, detail, amount, status, color));
+                list.getChildren().add(bookingRow(player, detail, amount, status, color, b));
             }
         }
 
@@ -171,7 +177,7 @@ public class PartnerBookingsView extends VBox implements Runnable {
         return value == null || value.trim().isEmpty() ? "—" : value;
     }
 
-    private VBox bookingRow(String player, String detail, String amount, String status, String color) {
+    private VBox bookingRow(String player, String detail, String amount, String status, String color, BookingModel b) {
         VBox row = PremiumUI.card();
         row.setPadding(new Insets(12, 14, 12, 14));
 
@@ -180,6 +186,7 @@ public class PartnerBookingsView extends VBox implements Runnable {
 
         Label p = PremiumUI.title(player, 14);
         p.setPrefWidth(190);
+        p.setMinWidth(190);
         p.setWrapText(true);
 
         VBox det = new VBox(3);
@@ -191,9 +198,25 @@ public class PartnerBookingsView extends VBox implements Runnable {
         det.setMaxWidth(Double.MAX_VALUE);
 
         Label amt = PremiumUI.title(amount, 16);
+        amt.setWrapText(false);
+        amt.setMinWidth(Region.USE_PREF_SIZE);
         amt.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
 
         line.getChildren().addAll(p, det, amt);
+
+        boolean cancelled = b != null && b.getStatus() != null
+                && b.getStatus().toUpperCase().contains("CANCEL");
+        if (!cancelled) {
+            Button cancel = PremiumUI.ghostButton("Cancel");
+            cancel.setStyle(cancel.getStyle() + "; -fx-text-fill: #f85149; -fx-border-color: #f85149;");
+            cancel.setOnAction(e -> {
+                BookingController.cancelBooking(b.getBookingId());
+                com.sport.controller.WaitlistController.WaitlistController.process();
+                new PartnerBookingsView().run();
+            });
+            line.getChildren().add(cancel);
+        }
+
         row.getChildren().add(line);
         return row;
     }
@@ -241,9 +264,13 @@ public class PartnerBookingsView extends VBox implements Runnable {
         );
 
         Label t = PremiumUI.title(time, 14);
+        t.setWrapText(false);
+        t.setMinWidth(Region.USE_PREF_SIZE);
         t.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
 
         Label d = PremiumUI.small(detail);
+        HBox.setHgrow(d, Priority.ALWAYS);
+        d.setMaxWidth(Double.MAX_VALUE);
 
         row.getChildren().addAll(t, d);
         return row;

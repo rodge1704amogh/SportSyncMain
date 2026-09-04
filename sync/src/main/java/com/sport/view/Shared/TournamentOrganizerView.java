@@ -117,7 +117,7 @@ public class TournamentOrganizerView extends VBox implements Runnable {
             root.setCenter(PremiumUI.scroll(this));
             root.setBottom(Footer.getFooter());
 
-            Homepage.mystage.setScene(new Scene(root, 1280, 800));
+            Homepage.show(root);
             Homepage.mystage.setTitle("SportSync - Organize Tournament");
         }
     }
@@ -423,20 +423,22 @@ public class TournamentOrganizerView extends VBox implements Runnable {
 
     private void populate(ArrayList<TournamentModel> mine, ArrayList<TournamentModel> all) {
         int open = 0;
-        int capacity = 0;
+        int registered = 0;
 
         for (TournamentModel tournament : mine) {
             if ("OPEN".equalsIgnoreCase(tournament.getStatus())) {
                 open++;
             }
-            capacity += tournament.getMaxTeams();
+            registered += TournamentController.registeredCount(tournament.getTournamentId());
         }
 
+        long entryEarnings = TournamentController.entryRevenueForOrganizer(AppSession.getEmail());
         statsBox.getChildren().setAll(
                 PremiumUI.statCard(String.valueOf(mine.size()), "Your tournaments", PremiumUI.BLUE),
                 PremiumUI.statCard(String.valueOf(open), "Open for entry", PremiumUI.GREEN),
-                PremiumUI.statCard(String.valueOf(capacity), "Team slots hosted", PremiumUI.PURPLE),
-                PremiumUI.statCard(String.valueOf(all.size()), "On the network", PremiumUI.GOLD)
+                PremiumUI.statCard(String.valueOf(registered), "Teams registered", PremiumUI.PURPLE),
+                PremiumUI.statCard(entryEarnings > 0 ? ("₹" + entryEarnings) : "₹0", "Entry earnings", PremiumUI.GOLD),
+                PremiumUI.statCard(String.valueOf(all.size()), "On the network", "#8b949e")
         );
 
         myBox.getChildren().clear();
@@ -465,6 +467,37 @@ public class TournamentOrganizerView extends VBox implements Runnable {
         }
     }
 
+    /** Real list of teams registered for one of the organizer's tournaments. */
+    private void showRegistrations(TournamentModel tournament) {
+        java.util.List<com.sport.model.TournamentModel.TournamentRegistrationModel> regs =
+                TournamentController.registrationsFor(tournament.getTournamentId());
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(tournament.getName()).append("\n");
+        sb.append(regs.size()).append(" of ").append(tournament.getMaxTeams() > 0 ? tournament.getMaxTeams() : "?")
+                .append(" team slots taken.\n\n");
+
+        if (regs.isEmpty()) {
+            sb.append("No teams have registered yet. Players see this tournament on the Tournaments page.");
+        } else {
+            int i = 1;
+            for (com.sport.model.TournamentModel.TournamentRegistrationModel r : regs) {
+                sb.append(i++).append(". ").append(r.getTeamName())
+                        .append("  \u2014  ").append(r.getPlayerName());
+                if (r.getRegisteredAt() != null && !r.getRegisteredAt().isEmpty()) {
+                    sb.append("  (").append(r.getRegisteredAt()).append(")");
+                }
+                sb.append("\n");
+            }
+        }
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Registered teams");
+        alert.setHeaderText(tournament.getTournamentId() + " \u2022 Entry " + tournament.getEntryFee());
+        alert.setContentText(sb.toString());
+        alert.showAndWait();
+    }
+
     private VBox myTournamentRow(TournamentModel tournament) {
         VBox row = PremiumUI.card();
         row.setPadding(new Insets(12));
@@ -490,6 +523,16 @@ public class TournamentOrganizerView extends VBox implements Runnable {
         String status = tournament.getStatus() == null ? "OPEN" : tournament.getStatus();
         String statusColor = "OPEN".equalsIgnoreCase(status) ? "#3fb950" : "#8b949e";
         right.getChildren().add(PremiumUI.badge(status + " • " + tournament.getTournamentId(), statusColor));
+
+        // Real, live registration count for this tournament (not just capacity).
+        int teamsIn = TournamentController.registeredCount(tournament.getTournamentId());
+        int maxTeams = tournament.getMaxTeams();
+        String fill = (maxTeams > 0) ? (teamsIn + " / " + maxTeams + " teams") : (teamsIn + " teams");
+        right.getChildren().add(PremiumUI.badge(fill, teamsIn > 0 ? "#2ea043" : "#8b949e"));
+
+        Button viewTeams = PremiumUI.blueButton("View teams");
+        viewTeams.setOnAction(e -> showRegistrations(tournament));
+        right.getChildren().add(viewTeams);
 
         if ("OPEN".equalsIgnoreCase(status)) {
             Button close = PremiumUI.ghostButton("Close Entry");

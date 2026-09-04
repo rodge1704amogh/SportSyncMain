@@ -37,7 +37,7 @@ public class HomeView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private HBox heroSection() {
@@ -215,7 +215,7 @@ public class HomeView implements Runnable {
         HBox bottom = new HBox(10);
         bottom.setAlignment(Pos.CENTER_LEFT);
 
-        Label price = new Label(getPriceForVenue(venue.getId()));
+        Label price = new Label(realPriceFor(venue));
         price.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 17px; -fx-font-weight: bold;");
 
         Button book = PremiumUI.primaryButton("View & Book");
@@ -358,14 +358,24 @@ public class HomeView implements Runnable {
         return "SPORTS VENUE";
     }
 
-    private String getPriceForVenue(int id) {
-        if (id == 2) {
-            return "₹400/hr";
+    /** Real hourly price for a venue card, from the live catalog (id then name). */
+    private String realPriceFor(com.sport.model.BusinessModel.BusinessModel business) {
+        try {
+            com.sport.model.VenueModel.VenueModel byId =
+                    com.sport.controller.VenueController.VenueController.getVenueById(business.getId());
+            if (byId != null && byId.getPrice() > 0) {
+                return "₹" + byId.getPrice() + "/hr";
+            }
+            for (com.sport.model.VenueModel.VenueModel v :
+                    com.sport.controller.VenueController.VenueController.getAllVenues()) {
+                if (v.getName() != null && v.getName().equalsIgnoreCase(business.getBusinessName())
+                        && v.getPrice() > 0) {
+                    return "₹" + v.getPrice() + "/hr";
+                }
+            }
+        } catch (Exception ignore) {
         }
-        if (id == 3) {
-            return "₹1,200/hr";
-        }
-        return "₹900/hr";
+        return "Pricing on view";
     }
 
     private VBox ecosystemSection() {
@@ -496,15 +506,6 @@ public class HomeView implements Runnable {
         }
 
         card.setStyle(original + "; -fx-cursor: hand;");
-
-        card.setOnMouseEntered(e -> {
-            card.setScaleX(1.015);
-            card.setScaleY(1.015);
-        });
-
-        card.setOnMouseExited(e -> {
-            card.setScaleX(1.0);
-            card.setScaleY(1.0);
-        });
+        // Hover scale animation removed: cards no longer change size on mouse-over.
     }
 }

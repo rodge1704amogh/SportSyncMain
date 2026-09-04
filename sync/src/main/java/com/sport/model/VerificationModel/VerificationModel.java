@@ -81,4 +81,41 @@ public class VerificationModel {
     public void setCertificates(java.util.ArrayList<String> certificates) {
         this.certificates = certificates;
     }
+
+    // ---- Pending-change draft -------------------------------------------------
+    // Approved partners/coaches can edit their form; the edit is stored here as
+    // a draft (status -> "PENDING_CHANGES") and is only copied into the main
+    // fields above once an admin approves it.
+    private String draftSummary;
+    private String draftSport;
+    private String draftCity;
+    private String draftPhone;
+    private String draftOrgName;
+    private String draftLocationUrl;
+    private java.util.ArrayList<String> draftPhotos;
+    private java.util.ArrayList<String> draftCertificates;
+
+    public String getDraftSummary() { return draftSummary; }
+    public void setDraftSummary(String draftSummary) { this.draftSummary = draftSummary; }
+    public String getDraftSport() { return draftSport; }
+    public void setDraftSport(String draftSport) { this.draftSport = draftSport; }
+    public String getDraftCity() { return draftCity; }
+    public void setDraftCity(String draftCity) { this.draftCity = draftCity; }
+    public String getDraftPhone() { return draftPhone; }
+    public void setDraftPhone(String draftPhone) { this.draftPhone = draftPhone; }
+    public String getDraftOrgName() { return draftOrgName; }
+    public void setDraftOrgName(String draftOrgName) { this.draftOrgName = draftOrgName; }
+    public String getDraftLocationUrl() { return draftLocationUrl; }
+    public void setDraftLocationUrl(String draftLocationUrl) { this.draftLocationUrl = draftLocationUrl; }
+    public java.util.ArrayList<String> getDraftPhotos() { return draftPhotos; }
+    public void setDraftPhotos(java.util.ArrayList<String> draftPhotos) { this.draftPhotos = draftPhotos; }
+    public java.util.ArrayList<String> getDraftCertificates() { return draftCertificates; }
+    public void setDraftCertificates(java.util.ArrayList<String> draftCertificates) { this.draftCertificates = draftCertificates; }
+
+    /** True while an approved user has submitted edits waiting for admin review. */
+    public boolean hasPendingDraft() {
+        return draftSummary != null || draftSport != null || draftCity != null
+                || draftPhone != null || draftOrgName != null || draftLocationUrl != null
+                || draftPhotos != null || draftCertificates != null;
+    }
 }

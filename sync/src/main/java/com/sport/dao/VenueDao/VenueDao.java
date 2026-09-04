@@ -46,7 +46,7 @@ public class VenueDao {
         if (venue.getId() <= 0) {
             venue.setId(nextId());
         }
-        venueList.add(venue);
+        venueList.add(0, venue); // newest first
     }
 
     public static int nextId() {
@@ -76,5 +76,23 @@ public class VenueDao {
         if (v != null) {
             v.setPrice(price);
         }
+    }
+
+    /** Replaces a venue's details in the local catalog (matched by name). */
+    public static void update(VenueModel venue) {
+        if (venue == null || venue.getName() == null) {
+            return;
+        }
+        for (int i = 0; i < venueList.size(); i++) {
+            if (venueList.get(i).getName() != null
+                    && venueList.get(i).getName().equalsIgnoreCase(venue.getName().trim())) {
+                venueList.set(i, venue);
+                return;
+            }
+        }
+        if (venue.getId() <= 0) {
+            venue.setId(nextId());
+        }
+        venueList.add(0, venue);
     }
 }

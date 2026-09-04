@@ -18,6 +18,47 @@ public class SlotController {
     public static final String PARTNER = "PARTNER";
     public static final String COACH = "COACH";
 
+    /** Standard bookable start-hour grid offered when a provider publishes slots. */
+    public static final String[] STANDARD_TIMES = {
+            "06:00 AM", "07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM",
+            "05:00 PM", "06:00 PM", "07:00 PM", "08:00 PM", "09:00 PM"
+    };
+
+    /** How many standard hours a provider can still publish on the given day. */
+    public static int openHourCount(String providerType, String providerName, java.time.LocalDate date) {
+        int n = 0;
+        for (String t : STANDARD_TIMES) {
+            if (isHourPublishable(providerType, providerName, date, t)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** The standard hours a provider can still publish on the given day. */
+    public static ArrayList<String> openHoursForDate(String providerType, String providerName, java.time.LocalDate date) {
+        ArrayList<String> out = new ArrayList<>();
+        for (String t : STANDARD_TIMES) {
+            if (isHourPublishable(providerType, providerName, date, t)) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    /** True when the provider can still publish this standard hour on the given day. */
+    public static boolean isHourPublishable(String providerType, String providerName,
+                                            java.time.LocalDate date, String startTime) {
+        if (date == null || startTime == null || date.isBefore(java.time.LocalDate.now())) {
+            return false;
+        }
+        if (isStartTimeInPast(startTime, date)) {
+            return false;
+        }
+        String dateStr = date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"));
+        return slotConflict(providerType, providerName, dateStr, startTime) == null;
+    }
+
     /**
      * Publishes a new slot for a partner (venue) or coach and notifies every player
      * via the in-app notification center (and email when configured).
@@ -294,6 +335,42 @@ public class SlotController {
             return "";
         }
         return dayNum + " " + mon;
+    }
+
+    /**
+     * Resolves a free-form slot date to a unique, year-aware "yyyy-MM-dd" key.
+     * Venue date chips carry no year ("Fri, 04 Sep", "Today • Fri, 04 Sep")
+     * while coach/partner slot dates carry a full year ("Fri, 04 Sep 2026").
+     * A year parsed from the raw text wins; otherwise the current year is
+     * assumed, rolling into next year when that day+month has already passed
+     * (covers the December -> January chip window).
+     */
+    public static String dateKeyForSlot(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "";
+        }
+        int year = -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(20\\d{2})\\b").matcher(raw);
+        if (m.find()) {
+            year = Integer.parseInt(m.group(1));
+        }
+        String dm = dayMonthKey(raw);
+        if (dm.isEmpty()) {
+            return raw.trim();
+        }
+        try {
+            String[] p = dm.split(" ");
+            int day = Integer.parseInt(p[0]);
+            int month = java.time.Month.valueOf(p[1].toUpperCase(java.util.Locale.ROOT)).getValue();
+            int y = year > 0 ? year : java.time.LocalDate.now().getYear();
+            java.time.LocalDate d = java.time.LocalDate.of(y, month, day);
+            if (year <= 0 && d.isBefore(java.time.LocalDate.now())) {
+                d = java.time.LocalDate.of(y + 1, month, day);
+            }
+            return d.toString();
+        } catch (Exception e) {
+            return dm;
+        }
     }
 
     private static String monthAbbr(String month) {

@@ -34,6 +34,7 @@ public class VerificationDeskView extends BorderPane implements Runnable {
     private Label pendingBadge;
     private Label approvedBadge;
     private Label rejectedBadge;
+    private Label changesBadge;
     private Label statusLine;
     private VBox detailsCard;
 
@@ -47,8 +48,9 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         pendingBadge = PremiumUI.badge("0 PENDING", PremiumUI.GOLD);
         approvedBadge = PremiumUI.badge("0 APPROVED", PremiumUI.GREEN);
         rejectedBadge = PremiumUI.badge("0 REJECTED", PremiumUI.RED);
+        changesBadge = PremiumUI.badge("0 CHANGES", "#58a6ff");
 
-        HBox header = new HBox(12, title, PremiumUI.spacer(), pendingBadge, approvedBadge, rejectedBadge);
+        HBox header = new HBox(12, title, PremiumUI.spacer(), changesBadge, pendingBadge, approvedBadge, rejectedBadge);
 
         buildTable();
 
@@ -71,7 +73,7 @@ public class VerificationDeskView extends BorderPane implements Runnable {
 
     @Override
     public void run() {
-        Homepage.mystage.setScene(new Scene(this, 1280, 800));
+        Homepage.show(this);
         Homepage.mystage.setTitle("SportSync - Verification Desk");
     }
 
@@ -127,6 +129,9 @@ public class VerificationDeskView extends BorderPane implements Runnable {
                         color = "#3fb950";
                     } else if ("REJECTED".equalsIgnoreCase(item)) {
                         color = "#f85149";
+                    } else if ("PENDING_CHANGES".equalsIgnoreCase(item)) {
+                        color = "#58a6ff";
+                        setText("CHANGES PENDING");
                     }
 
                     setStyle("-fx-text-fill: " + color + "; -fx-font-weight: bold; -fx-font-size: 12px;");
@@ -302,13 +307,50 @@ public class VerificationDeskView extends BorderPane implements Runnable {
             }
         }
 
+        boolean changeRequest = "PENDING_CHANGES".equalsIgnoreCase(status);
+
+        if (changeRequest) {
+            VBox proposed = new VBox(8);
+            proposed.setPadding(new Insets(12));
+            proposed.setStyle("-fx-background-color:#0d1117;-fx-border-color:#58a6ff;-fx-background-radius:12px;-fx-border-radius:12px;");
+            Label head = PremiumUI.title("Proposed changes (not live yet)", 15);
+            head.setStyle("-fx-text-fill:#58a6ff;");
+            proposed.getChildren().add(head);
+
+            if (notBlank(selected.getDraftOrgName())) {
+                addDraftRow(proposed, "Venue name", selected.getDraftOrgName());
+            }
+            if (notBlank(selected.getDraftSport())) {
+                addDraftRow(proposed, "Sport", selected.getDraftSport());
+            }
+            if (notBlank(selected.getDraftCity())) {
+                addDraftRow(proposed, "City", selected.getDraftCity());
+            }
+            if (notBlank(selected.getDraftPhone())) {
+                addDraftRow(proposed, "Phone", selected.getDraftPhone());
+            }
+            if (notBlank(selected.getDraftLocationUrl())) {
+                addDraftRow(proposed, "Google Maps", selected.getDraftLocationUrl());
+            }
+            if (notBlank(selected.getDraftSummary())) {
+                addDraftRow(proposed, "Details", selected.getDraftSummary());
+            }
+            if (selected.getDraftPhotos() != null && !selected.getDraftPhotos().isEmpty()) {
+                addDraftRow(proposed, "Photos", selected.getDraftPhotos().size() + " replacement image(s)");
+            }
+            if (selected.getDraftCertificates() != null && !selected.getDraftCertificates().isEmpty()) {
+                addDraftRow(proposed, "Certificates", selected.getDraftCertificates().size() + " replacement image(s)");
+            }
+            detailsCard.getChildren().add(proposed);
+        }
+
         HBox decideRow = new HBox(12);
         decideRow.setPadding(new Insets(10, 0, 0, 0));
 
-        Button approve = PremiumUI.primaryButton("Approve Applicant");
+        Button approve = PremiumUI.primaryButton(changeRequest ? "Approve Changes" : "Approve Applicant");
         approve.setOnAction(e -> decideFor(selected, "APPROVED"));
 
-        Button reject = PremiumUI.ghostButton("Reject Applicant");
+        Button reject = PremiumUI.ghostButton(changeRequest ? "Reject Changes" : "Reject Applicant");
         reject.setOnAction(e -> decideFor(selected, "REJECTED"));
 
         decideRow.getChildren().addAll(approve, reject);
@@ -419,17 +461,62 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         detailsCard.getChildren().add(row);
     }
 
+    /** Highlights a single proposed-change value inside the pending-changes card. */
+    private void addDraftRow(VBox parent, String caption, String value) {
+        HBox row = new HBox(10);
+        row.setMaxWidth(Double.MAX_VALUE);
+        row.setStyle("-fx-background-color: #161b22; -fx-background-radius: 8; -fx-padding: 6 12 6 12;");
+
+        Label cap = PremiumUI.small((caption + " →").toUpperCase());
+        cap.setMinWidth(150);
+        cap.setStyle(cap.getStyle() + "; -fx-text-fill: #58a6ff;");
+
+        Label val = new Label(value == null || value.trim().isEmpty() ? "-" : value);
+        val.setWrapText(true);
+        val.setMaxWidth(680);
+        val.setStyle("-fx-text-fill: #c9d1d9; -fx-font-size: 13px;");
+
+        row.getChildren().addAll(cap, val);
+        parent.getChildren().add(row);
+    }
+
+    private boolean notBlank(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
     private void decideFor(VerificationModel selected, String decision) {
+        boolean wasChange = "PENDING_CHANGES".equalsIgnoreCase(selected.getStatus());
         VerificationController.decide(selected.getType(), selected.getEmail(), decision);
-        selected.setStatus(decision);
+        if (wasChange) {
+            // The controller published or discarded the draft; mirror that on this row.
+            selected.setStatus("APPROVED");
+            selected.setDraftSummary(null);
+            selected.setDraftSport(null);
+            selected.setDraftCity(null);
+            selected.setDraftPhone(null);
+            selected.setDraftOrgName(null);
+            selected.setDraftLocationUrl(null);
+            selected.setDraftPhotos(null);
+            selected.setDraftCertificates(null);
+        } else {
+            selected.setStatus(decision);
+        }
         table.refresh();
         loadRequests();
         showDetails(table.getSelectionModel().getSelectedItem());
         if ("APPROVED".equalsIgnoreCase(decision)) {
-            statusLine.setText(selected.getName() + " (" + selected.getType()
-                    + ") approved. Login account created - they can sign in with " + selected.getEmail() + ".");
+            if (wasChange) {
+                statusLine.setText(selected.getName() + "'s changes approved and published to their live profile.");
+            } else {
+                statusLine.setText(selected.getName() + " (" + selected.getType()
+                        + ") approved. Login account created - they can sign in with " + selected.getEmail() + ".");
+            }
         } else {
-            statusLine.setText(selected.getName() + " (" + selected.getType() + ") marked as " + decision + ".");
+            if (wasChange) {
+                statusLine.setText(selected.getName() + "'s changes rejected - their live profile is unchanged.");
+            } else {
+                statusLine.setText(selected.getName() + " (" + selected.getType() + ") marked as " + decision + ".");
+            }
         }
     }
 
@@ -439,6 +526,7 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         int pending = 0;
         int approved = 0;
         int rejected = 0;
+        int changes = 0;
 
         for (VerificationModel request : requests) {
             String status = request.getStatus() == null ? "PENDING" : request.getStatus().toUpperCase();
@@ -447,11 +535,14 @@ public class VerificationDeskView extends BorderPane implements Runnable {
                 approved++;
             } else if ("REJECTED".equals(status)) {
                 rejected++;
+            } else if ("PENDING_CHANGES".equals(status)) {
+                changes++;
             } else {
                 pending++;
             }
         }
 
+        changesBadge.setText(changes + " CHANGES");
         pendingBadge.setText(pending + " PENDING");
         approvedBadge.setText(approved + " APPROVED");
         rejectedBadge.setText(rejected + " REJECTED");

@@ -33,8 +33,30 @@ public class BookingController {
     public static BookingModel createBooking(String playerName, String playerEmail, String venueName, String sport,
                                              String bookingDate, String timeSlot, int durationHours,
                                              int playerCount, int amount) {
+        return createBookingInternal(playerName, playerEmail, venueName, sport,
+                bookingDate, timeSlot, durationHours, playerCount, amount, false);
+    }
+
+    /** Booking path used by the waitlist engine: allowed to book a slot that is
+     *  temporarily held for the claiming player (hard hold). */
+    public static BookingModel createBookingAllowHold(String playerName, String playerEmail, String venueName,
+                                                      String sport, String bookingDate, String timeSlot,
+                                                      int durationHours, int playerCount, int amount) {
+        return createBookingInternal(playerName, playerEmail, venueName, sport,
+                bookingDate, timeSlot, durationHours, playerCount, amount, true);
+    }
+
+    private static BookingModel createBookingInternal(String playerName, String playerEmail, String venueName,
+                                                      String sport, String bookingDate, String timeSlot,
+                                                      int durationHours, int playerCount, int amount,
+                                                      boolean allowHold) {
         // Slot lock: never allow two confirmed bookings for the same venue + date + slot.
-        if (isSlotBooked(venueName, bookingDate, timeSlot)) {
+        if (isActuallyBooked(venueName, bookingDate, timeSlot)) {
+            return null;
+        }
+        if (!allowHold
+                && com.sport.controller.WaitlistController.WaitlistController
+                        .isSlotHeld(venueName, bookingDate, timeSlot)) {
             return null;
         }
 
@@ -85,15 +107,43 @@ public class BookingController {
         return booking;
     }
 
+    /** Cancels a confirmed booking so its slot opens up again (which lets the
+     *  waitlist engine promote the next player in the queue). */
+    public static boolean cancelBooking(String bookingId) {
+        BookingModel booking = getBookingById(bookingId);
+        if (booking == null) {
+            return false;
+        }
+        String status = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase();
+        if (status.contains("CANCEL")) {
+            return false; // already cancelled
+        }
+
+        booking.setStatus("CANCELLED");
+        booking.setPaymentStatus("REFUNDED");
+        BookingDao.update(booking);
+        return true;
+    }
+
     // ============================================================
     //  SLOT AVAILABILITY  (prevents double booking)
     // ============================================================
 
     /**
-     * Returns true if the given venue slot is already booked for that date.
-     * A booking counts if it exists and is not cancelled.
+     * Returns true if the given venue slot is not bookable: either a real
+     * non-cancelled booking exists for that date+slot, or the waitlist engine
+     * is currently holding it for an offered player.
      */
     public static boolean isSlotBooked(String venueName, String bookingDate, String timeSlot) {
+        if (isActuallyBooked(venueName, bookingDate, timeSlot)) {
+            return true;
+        }
+        return com.sport.controller.WaitlistController.WaitlistController
+                .isSlotHeld(venueName, bookingDate, timeSlot);
+    }
+
+    /** A real (non-cancelled) booking already exists for this venue + date + slot. */
+    private static boolean isActuallyBooked(String venueName, String bookingDate, String timeSlot) {
         if (isBlank(venueName) || isBlank(bookingDate) || isBlank(timeSlot)) {
             return false;
         }
@@ -236,6 +286,10 @@ public class BookingController {
     public static boolean isCoachSlotBooked(String coachName, String bookingDate, String timeSlot) {
         if (isBlank(coachName) || isBlank(bookingDate) || isBlank(timeSlot)) {
             return false;
+        }
+        if (com.sport.controller.WaitlistController.WaitlistController
+                .isSlotHeld("Coach Session • " + coachName, bookingDate, timeSlot)) {
+            return true;
         }
         String name = coachName.trim().toLowerCase(Locale.ROOT);
         String day = normDate(bookingDate);

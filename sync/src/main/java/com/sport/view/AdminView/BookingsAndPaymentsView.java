@@ -121,6 +121,10 @@ public class BookingsAndPaymentsView extends BorderPane {
         int paid = 0;
 
         for (BookingModel booking : bookings) {
+            String st = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase();
+            if (st.contains("CANCEL")) {
+                continue; // refunded - excluded from revenue and paid count
+            }
             total += booking.getAmount();
 
             if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {

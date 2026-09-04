@@ -31,11 +31,12 @@ public class AboutView implements Runnable {
         story.setStyle("-fx-text-fill: #8b949e;");
         story.setWrapText(true);
 
+        // Live platform figures (recomputed every time the page is opened).
         HBox stats = new HBox(30);
         stats.getChildren().addAll(
-                createStatCard("230+", "Venues onboarded"),
-                createStatCard("120+", "Verified coaches"),
-                createStatCard("48,000+", "Slots booked")
+                createStatCard(com.sport.controller.StatsController.PlatformStats.venueLabel(), "Venues onboarded"),
+                createStatCard(com.sport.controller.StatsController.PlatformStats.coachesLabel(), "Verified coaches"),
+                createStatCard(com.sport.controller.StatsController.PlatformStats.bookingsLabel(), "Bookings confirmed")
         );
 
         content.getChildren().addAll(badge, title, story, stats);
@@ -51,8 +52,7 @@ public class AboutView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.show(root);
     }
 
     private VBox createStatCard(String num, String label) {

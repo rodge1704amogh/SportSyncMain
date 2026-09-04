@@ -10,6 +10,8 @@ import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
 import com.sport.view.PlayerView.PlayerLoginView;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PasswordFieldBox;
+import com.sport.view.Shared.TermsAndConditions;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -65,9 +67,12 @@ public class CoachLoginView implements Runnable {
         subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
 
         TextField txtEmail = input("Coach Email", "abhishek@coach.com");
-        PasswordField txtPass = password("Password", "password123");
+        PasswordFieldBox txtPass = new PasswordFieldBox("password123");
         Label msg = new Label();
         msg.setWrapText(true);
+
+        CheckBox agreeTerms = TermsAndConditions.checkBox(TermsAndConditions.COACH);
+        HBox termsRow = TermsAndConditions.row(TermsAndConditions.COACH, agreeTerms);
 
         Button loginBtn = primaryButton("Access Coach Console");
         loginBtn.setOnAction(e -> {
@@ -76,6 +81,10 @@ public class CoachLoginView implements Runnable {
 
             if (email.isEmpty() || pass.isEmpty()) {
                 showError(msg, "Please enter coach email and password.");
+                return;
+            }
+            if (!agreeTerms.isSelected()) {
+                showError(msg, "Please accept the Terms & Conditions before signing in.");
                 return;
             }
 
@@ -100,6 +109,10 @@ public class CoachLoginView implements Runnable {
         Button helpBtn = secondaryButton("Help");
         helpBtn.setOnAction(e -> info("Coach Login Help", "Use abhishek@coach.com / password123 for the demo coach account."));
 
+        Button forgotBtn = new Button("Forgot password?");
+        forgotBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #58a6ff; -fx-padding: 4 0; -fx-cursor: hand;");
+        forgotBtn.setOnAction(e -> resetCoachPassword());
+
         quick.getChildren().addAll(demoBtn, helpBtn);
 
         Button kycBtn = outlineButton("New Coach? Fill KYC Application");
@@ -112,10 +125,12 @@ public class CoachLoginView implements Runnable {
                 subtitle,
                 fieldLabel("Email"), txtEmail,
                 fieldLabel("Password"), txtPass,
+                termsRow,
                 msg,
                 loginBtn,
                 quick,
                 kycBtn,
+                forgotBtn,
                 divider(),
                 switchBox
         );
@@ -133,7 +148,7 @@ public class CoachLoginView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox switchRoleBox() {
@@ -269,6 +284,38 @@ public class CoachLoginView implements Runnable {
     private void showError(Label label, String message) {
         label.setText(message);
         label.setStyle("-fx-text-fill: #dc3545; -fx-font-size: 12px; -fx-font-weight: bold;");
+    }
+
+    private void resetCoachPassword() {
+        javafx.scene.control.TextInputDialog emailDlg =
+                new javafx.scene.control.TextInputDialog();
+        emailDlg.setTitle("Reset Coach Password");
+        emailDlg.setHeaderText("Reset your coach password");
+        emailDlg.setContentText("Coach account email:");
+        emailDlg.showAndWait();
+        String email = emailDlg.getResult();
+        if (email == null || email.trim().isEmpty()) {
+            return;
+        }
+        if (com.sport.controller.CoachController.CoachController.getCoachByEmail(email.trim()) == null) {
+            info("No Account Found", "No coach account exists for " + email.trim()
+                    + ".\n\nIf you are new, use 'New Coach? Fill KYC Application' to get onboarded.");
+            return;
+        }
+        javafx.scene.control.TextInputDialog pwdDlg = new javafx.scene.control.TextInputDialog();
+        pwdDlg.setTitle("Set New Password");
+        pwdDlg.setHeaderText("Choose a new password");
+        pwdDlg.setContentText("New password (min 4 characters):");
+        pwdDlg.showAndWait();
+        String np = pwdDlg.getResult();
+        if (np == null || np.trim().length() < 4) {
+            info("Password Too Short", "Please enter a new password of at least 4 characters.");
+            return;
+        }
+        boolean ok = com.sport.controller.CoachController.CoachController.resetPassword(email.trim(), np.trim());
+        info(ok ? "Password Reset" : "Reset Failed",
+                ok ? "Your coach password was updated. You can now sign in with the new password."
+                   : "Could not update the password. Please try again.");
     }
 
     private void info(String title, String message) {

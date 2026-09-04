@@ -73,7 +73,7 @@ public class CoachSessionBookingView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox heroSection() {
@@ -144,6 +144,7 @@ public class CoachSessionBookingView implements Runnable {
 
         DatePicker datePicker = new DatePicker(LocalDate.now().plusDays(1));
         styleInput(datePicker);
+        PremiumUI.themeDatePicker(datePicker);
         this.coachDatePicker = datePicker;
         // Block past dates and roll over automatically each new day.
         datePicker.setDayCellFactory(p -> new javafx.scene.control.DateCell() {
@@ -209,7 +210,7 @@ public class CoachSessionBookingView implements Runnable {
         Spinner<Integer> players = new Spinner<>(1, 6, 1);
         players.setEditable(true);
         players.setPrefWidth(320);
-        players.setStyle("-fx-background-color: #1c2333; -fx-text-fill: #c9d1d9;");
+        players.setStyle("-fx-background-color: #1c2333; -fx-control-inner-background: #1c2333; -fx-text-fill: #c9d1d9;");
 
         TextArea notes = new TextArea();
         notes.setPromptText("Example: Need help improving backhand, bowling line, finishing, stamina...");
@@ -350,7 +351,27 @@ public class CoachSessionBookingView implements Runnable {
             ).run();
         });
 
-        summaryBox.getChildren().addAll(summaryTitle, summary, total, message, continueBtn);
+        Button waitlistBtn = PremiumUI.ghostButton("Join Waitlist (if this slot is booked)");
+        waitlistBtn.setMaxWidth(Double.MAX_VALUE);
+        waitlistBtn.setOnAction(e -> {
+            message.setText("");
+            if (datePicker.getValue() == null) {
+                com.sport.view.Shared.WaitlistJoinDialog.open(
+                        "Coach Session • " + coachName, sport, null, null, 0, 0, 0, null);
+                return;
+            }
+            String date = datePicker.getValue().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"));
+            String baseSlot = timeSlot.getValue() == null ? "" : timeSlot.getValue().replace("(Booked)", "").trim();
+            int amount = calculateAmount(duration.getValue(), players.getValue());
+            com.sport.view.Shared.WaitlistJoinDialog.open(
+                    "Coach Session • " + coachName,
+                    sport + " Coaching • " + sessionType.getValue(),
+                    date, baseSlot,
+                    duration.getValue(), players.getValue(), amount,
+                    null);
+        });
+
+        summaryBox.getChildren().addAll(summaryTitle, summary, total, message, continueBtn, waitlistBtn);
 
         section.getChildren().addAll(title, subtitle, form, summaryBox);
 
@@ -401,17 +422,17 @@ public class CoachSessionBookingView implements Runnable {
                 }
                 setText(item);
                 if (item.contains("(Booked)")) {
-                    setDisable(true);
-                    setStyle("-fx-text-fill: #6b7280;");
+                    // Keep booked slots SELECTABLE so a player can join their waitlist.
+                    setDisable(false);
+                    setStyle("-fx-text-fill: #f85149;");
                 } else {
                     setStyle(null);
                 }
             }
         });
 
-        // Keep a valid (published, non-booked) selection.
-        if (current != null && !current.contains("(Booked)")
-                && coachTimeBox.getItems().contains(current)) {
+        // Keep the current selection (booked or not) when it is still offered.
+        if (current != null && coachTimeBox.getItems().contains(current)) {
             coachTimeBox.setValue(current);
         } else if (coachTimeBox.getItems().stream().anyMatch(s -> !s.contains("(Booked)"))) {
             String first = coachTimeBox.getItems().stream()
@@ -451,7 +472,7 @@ public class CoachSessionBookingView implements Runnable {
             coachTimeBox.setDisable(false);
             coachTimeBox.setPromptText("Select time slot");
             if (open <= 0) {
-                slotStatusLabel.setText("All published hours on this date are booked. Try another date.");
+                slotStatusLabel.setText("All published hours on this date are booked. Pick a booked hour and join the waitlist below.");
                 slotStatusLabel.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
             } else {
                 slotStatusLabel.setText(open + " published hour(s) available on " + date + ".");
@@ -581,13 +602,17 @@ public class CoachSessionBookingView implements Runnable {
 
     private void styleInput(Control control) {
         control.setPrefWidth(320);
-        control.setStyle(
+        String style =
                 "-fx-background-color: #1c2333;" +
                 "-fx-text-fill: #c9d1d9;" +
                 "-fx-border-color: #30363d;" +
                 "-fx-border-radius: 8px;" +
-                "-fx-background-radius: 8px;"
-        );
+                "-fx-background-radius: 8px;";
+        if (control instanceof ComboBox) {
+            style += "-fx-control-inner-background: #1c2333;";
+            style += "-fx-text-base-color: #c9d1d9;";
+        }
+        control.setStyle(style);
     }
 
     private String getInitials(String name) {
@@ -605,14 +630,7 @@ public class CoachSessionBookingView implements Runnable {
 
     private static class HomeViewSafeHover {
         static void apply(Pane pane) {
-            pane.setOnMouseEntered(e -> {
-                pane.setScaleX(1.015);
-                pane.setScaleY(1.015);
-            });
-            pane.setOnMouseExited(e -> {
-                pane.setScaleX(1.0);
-                pane.setScaleY(1.0);
-            });
+            // Hover scale animation removed: cards no longer change size on mouse-over.
         }
     }
 }

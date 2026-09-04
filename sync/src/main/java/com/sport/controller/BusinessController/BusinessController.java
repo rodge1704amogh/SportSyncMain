@@ -21,6 +21,15 @@ public class BusinessController {
     }
 
     public static BusinessModel getBusinessById(int id) {
+        // Cloud first: newly approved venues (e.g. Legacy Arena) only exist in Firestore.
+        if (BusinessFirestoreDao.isAvailable()) {
+            BusinessFirestoreDao.ensureSeeded();
+            for (BusinessModel b : BusinessFirestoreDao.getAll()) {
+                if (b != null && b.getId() == id) {
+                    return b;
+                }
+            }
+        }
         return BusinessDao.getById(id);
     }
 
@@ -30,6 +39,17 @@ public class BusinessController {
         }
 
         BusinessDao.add(business);
+    }
+
+    /** Persists changes to an existing partner account (local + Firestore) keyed by email. */
+    public static void updateBusiness(BusinessModel business) {
+        if (business == null || business.getEmail() == null) {
+            return;
+        }
+        if (BusinessFirestoreDao.isAvailable()) {
+            BusinessFirestoreDao.add(business);
+        }
+        BusinessDao.update(business);
     }
 
     public static BusinessModel getBusinessByEmail(String email) {
@@ -52,6 +72,32 @@ public class BusinessController {
             }
         }
         return null;
+    }
+
+    /**
+     * Sets a new password for the partner/business with the given email (forgot-password flow).
+     * Persists to Firestore (if available) and updates the in-memory list.
+     * @return true if the account was found and updated.
+     */
+    public static boolean resetPassword(String email, String newPassword) {
+        if (email == null || email.trim().isEmpty()
+                || newPassword == null || newPassword.trim().length() < 4) {
+            return false;
+        }
+        BusinessModel business = getBusinessByEmail(email);
+        if (business == null) {
+            return false;
+        }
+        business.setPassword(newPassword);
+        if (BusinessFirestoreDao.isAvailable()) {
+            BusinessFirestoreDao.add(business);
+        }
+        for (BusinessModel b : BusinessDao.getAll()) {
+            if (b.getEmail() != null && b.getEmail().equalsIgnoreCase(email.trim())) {
+                b.setPassword(newPassword);
+            }
+        }
+        return true;
     }
 
     public static boolean login(String email, String password) {

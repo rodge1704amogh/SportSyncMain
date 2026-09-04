@@ -27,7 +27,14 @@ public class ConsoleNotificationsView extends VBox {
     private VBox listBox;
     private Label statUnread;
 
+    private Runnable onAfterRead;
+
     public ConsoleNotificationsView(String role) {
+        this(role, null);
+    }
+
+    public ConsoleNotificationsView(String role, Runnable onAfterRead) {
+        this.onAfterRead = onAfterRead;
         this.role = role == null ? "COACH" : role.toUpperCase();
         this.accent = "PARTNER".equals(this.role) ? "#d29922" : "#a371f7";
 
@@ -81,6 +88,9 @@ public class ConsoleNotificationsView extends VBox {
         markAll.setOnAction(e -> {
             NotificationDao.markAllRead(role, AppSession.getEmail());
             refresh();
+            if (onAfterRead != null) {
+                onAfterRead.run();
+            }
         });
 
         HBox listHeader = new HBox(12);
@@ -114,13 +124,13 @@ public class ConsoleNotificationsView extends VBox {
 
         for (NotificationModel n : notifications) {
             listBox.getChildren().add(card(
-                    n.getType(), n.getMessage(), n.getTimeLabel(),
+                    n.getId(), n.getType(), n.getMessage(), n.getTimeLabel(),
                     n.getColor() == null ? PremiumUI.BLUE : n.getColor(),
                     n.isRead()));
         }
     }
 
-    private VBox card(String type, String message, String time, String color, boolean read) {
+    private VBox card(String id, String type, String message, String time, String color, boolean read) {
         VBox card = PremiumUI.card();
         if (read) {
             card.setStyle(card.getStyle() + " -fx-opacity: 0.75;");
@@ -146,9 +156,15 @@ public class ConsoleNotificationsView extends VBox {
         Button mark = PremiumUI.ghostButton(read ? "Read ✓" : "Mark Read");
         mark.setDisable(read);
         if (!read) {
+            final String notifId = id;
             mark.setOnAction(e -> {
-                NotificationDao.markAllRead(role, AppSession.getEmail());
+                // Mark ONLY this notification read (persisted), then refresh
+                // the unread stat + list live - not the whole feed.
+                NotificationDao.markRead(notifId, role, AppSession.getEmail());
                 refresh();
+                if (onAfterRead != null) {
+                    onAfterRead.run();
+                }
             });
         }
 

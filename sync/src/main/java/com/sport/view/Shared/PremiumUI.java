@@ -79,7 +79,6 @@ public final class PremiumUI {
                 "-fx-background-radius: 16px;" +
                 "-fx-border-radius: 16px;"
         );
-        box.setEffect(softShadow());
         box.getChildren().addAll(children);
         hover(box);
         return box;
@@ -94,7 +93,6 @@ public final class PremiumUI {
                 "-fx-background-radius: 18px;" +
                 "-fx-border-radius: 18px;"
         );
-        box.setEffect(softShadow());
         box.getChildren().addAll(children);
         hover(box);
         return box;
@@ -144,38 +142,7 @@ public final class PremiumUI {
                 "-fx-cursor: hand;"
         );
 
-        button.setOnMouseEntered(e -> {
-            button.setScaleX(1.03);
-            button.setScaleY(1.03);
-            button.setStyle(
-                    "-fx-background-color: #30363d;" +
-                    "-fx-text-fill: white;" +
-                    "-fx-border-color: " + BLUE + ";" +
-                    "-fx-font-weight: bold;" +
-                    "-fx-font-size: 13px;" +
-                    "-fx-padding: 9 16;" +
-                    "-fx-background-radius: 10px;" +
-                    "-fx-border-radius: 10px;" +
-                    "-fx-cursor: hand;"
-            );
-        });
-
-        button.setOnMouseExited(e -> {
-            button.setScaleX(1.0);
-            button.setScaleY(1.0);
-            button.setStyle(
-                    "-fx-background-color: #21262d;" +
-                    "-fx-text-fill: " + BLUE + ";" +
-                    "-fx-border-color: " + BORDER + ";" +
-                    "-fx-font-weight: bold;" +
-                    "-fx-font-size: 13px;" +
-                    "-fx-padding: 9 16;" +
-                    "-fx-background-radius: 10px;" +
-                    "-fx-border-radius: 10px;" +
-                    "-fx-cursor: hand;"
-            );
-        });
-
+        // Hover scale + restyle removed: ghost buttons keep a constant look.
         return button;
     }
 
@@ -190,24 +157,7 @@ public final class PremiumUI {
                 "-fx-cursor: hand;"
         );
 
-        button.setOnMouseEntered(e -> button.setStyle(
-                "-fx-background-color: #21262d;" +
-                "-fx-text-fill: " + BLUE + ";" +
-                "-fx-font-size: 13px;" +
-                "-fx-padding: 7 10;" +
-                "-fx-background-radius: 8px;" +
-                "-fx-cursor: hand;"
-        ));
-
-        button.setOnMouseExited(e -> button.setStyle(
-                "-fx-background-color: transparent;" +
-                "-fx-text-fill: " + TEXT + ";" +
-                "-fx-font-size: 13px;" +
-                "-fx-padding: 7 10;" +
-                "-fx-background-radius: 8px;" +
-                "-fx-cursor: hand;"
-        ));
-
+        // Hover restyle removed: nav buttons keep a constant look.
         return button;
     }
 
@@ -261,7 +211,6 @@ public final class PremiumUI {
                 "-fx-background-radius: 14px;" +
                 "-fx-border-radius: 14px;"
         );
-        box.setEffect(softShadow());
 
         Label v = title(value, 25);
         v.setStyle("-fx-text-fill: " + color + ";");
@@ -291,19 +240,7 @@ public final class PremiumUI {
     }
 
     public static void hover(Pane pane) {
-        pane.setOnMouseEntered(e -> {
-            ScaleTransition scale = new ScaleTransition(Duration.millis(120), pane);
-            scale.setToX(1.012);
-            scale.setToY(1.012);
-            scale.play();
-        });
-
-        pane.setOnMouseExited(e -> {
-            ScaleTransition scale = new ScaleTransition(Duration.millis(120), pane);
-            scale.setToX(1.0);
-            scale.setToY(1.0);
-            scale.play();
-        });
+        // Hover scale animation removed: cards no longer change size on mouse-over.
     }
 
     public static HBox sectionHeader(String title, String actionText, Runnable action) {
@@ -326,19 +263,97 @@ public final class PremiumUI {
     }
 
     public static void animateIn(Node node) {
-        node.setOpacity(0);
-        node.setTranslateY(12);
+        // Entry animation removed (was opacity 0 + translateY 12 + 280ms fade/move).
+        // Stuck transitions left dim/dark-looking text and, together with the
+        // per-card DropShadow effects, triggered the rendering corruption.
+    }
 
-        FadeTransition fade = new FadeTransition(Duration.millis(280), node);
-        fade.setFromValue(0);
-        fade.setToValue(1);
+    /** Themes a DatePicker for the app's dark UI. Stock Modena renders the
+     *  editor text and calendar popup dark-on-white, which is unreadable here.
+     *  This forces light text, a dark popup and a visible calendar button. */
+    public static void themeDatePicker(javafx.scene.control.DatePicker picker) {
+        // Editor: the closed control's date text (Modena paints it near-black).
+        picker.getEditor().setStyle(
+                "-fx-text-fill: #e6edf3;"
+                        + " -fx-prompt-text-fill: #8b949e;"
+                        + " -fx-background-color: transparent;"
+                        + " -fx-control-inner-background: #161b22;"
+                        + " -fx-font-size: 13px;");
 
-        TranslateTransition move = new TranslateTransition(Duration.millis(280), node);
-        move.setFromY(12);
-        move.setToY(0);
+        // Apply as soon as the skin (and its popup content) exists, and again
+        // each time the calendar opens (in case cells are recreated).
+        javafx.scene.control.skin.DatePickerSkin skin =
+                (javafx.scene.control.skin.DatePickerSkin) picker.getSkin();
+        if (skin != null) {
+            applyDatePickerTheme(picker, skin.getPopupContent());
+        }
+        picker.skinProperty().addListener((obs, o, n) -> {
+            if (n instanceof javafx.scene.control.skin.DatePickerSkin) {
+                applyDatePickerTheme(picker,
+                        ((javafx.scene.control.skin.DatePickerSkin) n).getPopupContent());
+            }
+        });
+        picker.showingProperty().addListener((obs, was, showing) -> {
+            if (Boolean.TRUE.equals(showing)
+                    && picker.getSkin() instanceof javafx.scene.control.skin.DatePickerSkin) {
+                applyDatePickerTheme(picker,
+                        ((javafx.scene.control.skin.DatePickerSkin) picker.getSkin()).getPopupContent());
+            }
+        });
+    }
 
-        fade.play();
-        move.play();
+    private static void applyDatePickerTheme(javafx.scene.control.DatePicker picker, javafx.scene.Node popup) {
+        // 1) The calendar icon + button on the closed control.
+        for (javafx.scene.Node n : picker.lookupAll(".arrow-button")) {
+            n.setStyle("-fx-background-color: transparent;");
+        }
+        for (javafx.scene.Node n : picker.lookupAll(".arrow")) {
+            n.setStyle("-fx-background-color: #8b949e;");
+        }
+        if (popup == null) {
+            return;
+        }
+        // 2) Popup root: dark background + light text everywhere Modena derives
+        //    from -fx-text-background-color (day cells, weekday labels, month/year).
+        popup.setStyle("-fx-background-color: #161b22;"
+                + " -fx-base: #21262d;"
+                + " -fx-background: #161b22;"
+                + " -fx-control-inner-background: #161b22;"
+                + " -fx-box-border: #30363d;"
+                + " -fx-text-background-color: #e6edf3;"
+                + " -fx-text-base-color: #e6edf3;"
+                + " -fx-text-fill: #e6edf3;"
+                + " -fx-border-color: #30363d;"
+                + " -fx-border-radius: 8; -fx-background-radius: 8;");
+        // 3) Header (month + year navigation) pane.
+        for (javafx.scene.Node n : popup.lookupAll(".month-year-pane")) {
+            n.setStyle("-fx-background-color: #0d1117;");
+        }
+        // 4) Month/year labels.
+        for (javafx.scene.Node n : popup.lookupAll(".spinner-label")) {
+            n.setStyle("-fx-text-fill: #e6edf3; -fx-font-weight: bold;");
+        }
+        // 5) Weekday header cells (Mon, Tue, ...).
+        for (javafx.scene.Node n : popup.lookupAll(".day-name-cell")) {
+            n.setStyle("-fx-text-fill: #8b949e; -fx-background-color: #0d1117;");
+        }
+        // 6) Prev/next month/year buttons + their arrow glyphs.
+        for (javafx.scene.Node n : popup.lookupAll(".left-button")) {
+            n.setStyle("-fx-background-color: transparent;");
+        }
+        for (javafx.scene.Node n : popup.lookupAll(".right-button")) {
+            n.setStyle("-fx-background-color: transparent;");
+        }
+        for (javafx.scene.Node n : popup.lookupAll(".left-arrow")) {
+            n.setStyle("-fx-background-color: #8b949e;");
+        }
+        for (javafx.scene.Node n : popup.lookupAll(".right-arrow")) {
+            n.setStyle("-fx-background-color: #8b949e;");
+        }
+        // 7) Week-number cells (only present when showWeekNumbers is on).
+        for (javafx.scene.Node n : popup.lookupAll(".week-number-cell")) {
+            n.setStyle("-fx-text-fill: #8b949e;");
+        }
     }
 
     private static DropShadow softShadow() {
@@ -350,32 +365,6 @@ public final class PremiumUI {
     }
 
     private static void buttonHover(Button button, String normalColor, String hoverColor) {
-        button.setOnMouseEntered(e -> {
-            button.setScaleX(1.035);
-            button.setScaleY(1.035);
-            button.setStyle(
-                    "-fx-background-color: " + hoverColor + ";" +
-                    "-fx-text-fill: white;" +
-                    "-fx-font-weight: bold;" +
-                    "-fx-font-size: 13px;" +
-                    "-fx-padding: 10 20;" +
-                    "-fx-background-radius: 10px;" +
-                    "-fx-cursor: hand;"
-            );
-        });
-
-        button.setOnMouseExited(e -> {
-            button.setScaleX(1.0);
-            button.setScaleY(1.0);
-            button.setStyle(
-                    "-fx-background-color: " + normalColor + ";" +
-                    "-fx-text-fill: white;" +
-                    "-fx-font-weight: bold;" +
-                    "-fx-font-size: 13px;" +
-                    "-fx-padding: 10 20;" +
-                    "-fx-background-radius: 10px;" +
-                    "-fx-cursor: hand;"
-            );
-        });
+        // Hover scale + restyle removed: primary/blue buttons keep a constant look.
     }
 }

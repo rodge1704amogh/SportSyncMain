@@ -17,7 +17,23 @@ public class CoachDao {
         for (CoachModel c : coachList) if (c.getId() == id) return c;
         return null;
     }
-    public static void add(CoachModel coach) { coachList.add(coach); }
+    public static void add(CoachModel coach) { coachList.add(0, coach); }
+
+    /** Replaces the coach with the same email (used when an admin approves profile changes). */
+    public static void update(CoachModel coach) {
+        if (coach == null || coach.getEmail() == null) {
+            return;
+        }
+        for (int i = 0; i < coachList.size(); i++) {
+            if (coachList.get(i).getEmail() != null
+                    && coachList.get(i).getEmail().equalsIgnoreCase(coach.getEmail().trim())) {
+                coachList.set(i, coach);
+                return;
+            }
+        }
+        coachList.add(0, coach);
+    }
+
     public static CoachModel login(String email, String password) {
         for (CoachModel c : coachList) {
             if (c.getEmail().equalsIgnoreCase(email) && c.getPassword().equals(password)) return c;

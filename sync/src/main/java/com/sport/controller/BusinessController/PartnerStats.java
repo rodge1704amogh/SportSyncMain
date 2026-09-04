@@ -93,10 +93,24 @@ public final class PartnerStats {
     }
 
     public static int bookingCount() {
-        return myBookings().size();
+        int n = 0;
+        for (BookingModel b : myBookings()) {
+            if (!isCancelled(b)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static boolean isCancelled(BookingModel b) {
+        String st = b.getStatus();
+        return st != null && st.toUpperCase(Locale.ROOT).contains("CANCEL");
     }
 
     private static boolean isPaid(BookingModel b) {
+        if (isCancelled(b)) {
+            return false;
+        }
         String ps = b.getPaymentStatus();
         return ps == null || !ps.toLowerCase(Locale.ROOT).contains("unpaid");
     }
@@ -134,6 +148,9 @@ public final class PartnerStats {
     public static int totalPlayers() {
         int n = 0;
         for (BookingModel b : myBookings()) {
+            if (isCancelled(b)) {
+                continue;
+            }
             n += Math.max(1, b.getPlayerCount());
         }
         return n;
@@ -158,6 +175,9 @@ public final class PartnerStats {
         LinkedHashMap<String, Integer> counts = new LinkedHashMap<>();
         int total = 0;
         for (BookingModel b : myBookings()) {
+            if (isCancelled(b)) {
+                continue;
+            }
             String venue = b.getVenueName() == null || b.getVenueName().isBlank()
                     ? "Venue" : b.getVenueName().trim();
             counts.merge(venue, 1, Integer::sum);

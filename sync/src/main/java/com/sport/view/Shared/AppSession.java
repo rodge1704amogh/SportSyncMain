@@ -15,6 +15,7 @@ public final class AppSession {
         displayName = name == null || name.trim().isEmpty() ? "User" : name.trim();
         email = userEmail == null ? "" : userEmail.trim();
         loginNotice = "";
+        WelcomeOverlay.resetForNewLogin();
     }
 
     public static void logout() {
@@ -23,6 +24,7 @@ public final class AppSession {
         email = "";
         loginNotice = "";
         pendingPlayerAction = null;
+        WelcomeOverlay.resetForNewLogin();
     }
 
     public static boolean isLoggedIn() {

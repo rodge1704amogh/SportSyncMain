@@ -23,6 +23,17 @@ public class WeatherApiClient {
 
     public static synchronized WeatherModel fetch(String area) {
         String clean = area == null || area.trim().isEmpty() ? "Pune" : area.trim();
+        WeatherModel byName = fetchImpl(clean, null);
+        return byName;
+    }
+
+    /** Fetch weather for exact coordinates (from the venue\u2019s KYC Google Maps link). */
+    public static synchronized WeatherModel fetch(double lat, double lon) {
+        String key = String.format(java.util.Locale.ROOT, "%.5f,%.5f", lat, lon);
+        return fetchImpl(key, new double[]{lat, lon});
+    }
+
+    private static synchronized WeatherModel fetchImpl(String clean, double[] coords) {
 
         WeatherModel cached = CACHE.get(clean);
         Long stamped = CACHE_TIME.get(clean);
@@ -34,7 +45,12 @@ public class WeatherApiClient {
             return WeatherModel.unavailable();
         }
 
-        WeatherModel result = httpGet(clean + ",IN");
+        WeatherModel result;
+        if (coords != null) {
+            result = httpGetCoords(coords[0], coords[1]);
+        } else {
+            result = httpGet(clean + ",IN");
+        }
         if (!result.isAvailable()) {
             result = httpGet("Pune,IN");
         }
@@ -44,6 +60,33 @@ public class WeatherApiClient {
             CACHE_TIME.put(clean, System.currentTimeMillis());
         }
         return result;
+    }
+
+    private static WeatherModel httpGetCoords(double lat, double lon) {
+        try {
+            String key = System.getenv(ENV_KEY).trim();
+            String url = "https://api.openweathermap.org/data/2.5/weather?lat="
+                    + lat + "&lon=" + lon + "&units=metric&appid=" + key;
+            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            if (conn.getResponseCode() != 200) {
+                return WeatherModel.unavailable();
+            }
+            StringBuilder body = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    body.append(line);
+                }
+            }
+            return parse(body.toString());
+        } catch (Exception e) {
+            System.out.println("Weather fetch failed for coords: " + e.getMessage());
+            return WeatherModel.unavailable();
+        }
     }
 
     private static WeatherModel httpGet(String query) {

@@ -27,8 +27,23 @@ public class TournamentFirestoreDao {
 
             List<QueryDocumentSnapshot> documents = db.collection(COLLECTION).get().get().getDocuments();
 
+            // Newest first: Firestore returns documents in arbitrary order, so
+            // order by each document's server-assigned creation time.
+            java.util.List<java.util.AbstractMap.SimpleEntry<Long, TournamentModel>> rows = new java.util.ArrayList<>();
             for (QueryDocumentSnapshot document : documents) {
-                tournaments.add(document.toObject(TournamentModel.class));
+                long created = 0L;
+                try {
+                    com.google.cloud.Timestamp ts = document.getCreateTime();
+                    if (ts != null) {
+                        created = ts.getSeconds();
+                    }
+                } catch (Exception ignore) {
+                }
+                rows.add(new java.util.AbstractMap.SimpleEntry<>(created, document.toObject(TournamentModel.class)));
+            }
+            rows.sort((a, b) -> Long.compare(b.getKey(), a.getKey()));
+            for (java.util.AbstractMap.SimpleEntry<Long, TournamentModel> row : rows) {
+                tournaments.add(row.getValue());
             }
 
         } catch (Exception e) {

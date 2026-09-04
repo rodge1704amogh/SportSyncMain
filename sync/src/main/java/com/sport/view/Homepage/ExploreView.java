@@ -80,16 +80,22 @@ public class ExploreView implements Runnable {
         filterCard.getChildren().addAll(filters, hint);
 
         HBox summary = new HBox(16);
+        // Value labels kept as references so populateResults() updates them live
+        // as the player searches / filters (not frozen global totals).
+        final javafx.scene.control.Label venuesVal = statValueLabel(PremiumUI.BLUE);
+        final javafx.scene.control.Label slotsVal = statValueLabel(PremiumUI.GREEN);
+        final javafx.scene.control.Label ratingVal = statValueLabel(PremiumUI.GOLD);
+        final javafx.scene.control.Label bookingsVal = statValueLabel(PremiumUI.PURPLE);
         summary.getChildren().addAll(
-                PremiumUI.statCard("12", "Open venues", PremiumUI.BLUE),
-                PremiumUI.statCard("38", "Slots today", PremiumUI.GREEN),
-                PremiumUI.statCard("4.8★", "Avg rating", PremiumUI.GOLD),
-                PremiumUI.statCard("Instant", "Confirmation", PremiumUI.PURPLE)
+                statCardWith(venuesVal, "Open venues", PremiumUI.BLUE),
+                statCardWith(slotsVal, "Slots open now", PremiumUI.GREEN),
+                statCardWith(ratingVal, "Avg venue rating", PremiumUI.GOLD),
+                statCardWith(bookingsVal, "Bookings made", PremiumUI.PURPLE)
         );
 
         VBox resultList = new VBox(16);
 
-        Runnable refresh = () -> populateResults(resultList, search.getText(), sportFilter.getValue(), areaFilter.getValue(), budgetFilter.getValue());
+        Runnable refresh = () -> populateResults(resultList, search.getText(), sportFilter.getValue(), areaFilter.getValue(), budgetFilter.getValue(), venuesVal, slotsVal, ratingVal, bookingsVal);
 
         search.setOnAction(e -> refresh.run());
         apply.setOnAction(e -> refresh.run());
@@ -110,10 +116,12 @@ public class ExploreView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
-    private void populateResults(VBox resultList, String query, String sport, String area, String budget) {
+    private void populateResults(VBox resultList, String query, String sport, String area, String budget,
+                                 javafx.scene.control.Label venuesVal, javafx.scene.control.Label slotsVal,
+                                 javafx.scene.control.Label ratingVal, javafx.scene.control.Label bookingsVal) {
         resultList.getChildren().clear();
 
         List<VenueItem> venues = getVenues();
@@ -122,40 +130,81 @@ public class ExploreView implements Runnable {
         int count = 0;
 
         for (VenueItem venue : venues) {
-            if (!q.isEmpty()) {
-                String combined = (venue.name + " " + venue.sport + " " + venue.area).toLowerCase();
-                if (!combined.contains(q)) {
-                    continue;
-                }
-            }
-
-            if (sport != null && !"All Sports".equals(sport) && !venue.sport.toLowerCase().contains(sport.toLowerCase())) {
+            if (!matches(venue, q, sport, area, budget)) {
                 continue;
             }
-
-            if (area != null && !"All Areas".equals(area) && !venue.area.equalsIgnoreCase(area)) {
-                continue;
-            }
-
-            if (budget != null && !"Any Budget".equals(budget)) {
-                if ("Under ₹500".equals(budget) && venue.price >= 500) {
-                    continue;
-                }
-                if ("₹500 - ₹1000".equals(budget) && (venue.price < 500 || venue.price > 1000)) {
-                    continue;
-                }
-                if ("Above ₹1000".equals(budget) && venue.price <= 1000) {
-                    continue;
-                }
-            }
-
             resultList.getChildren().add(venueCard(venue));
             count++;
         }
 
+        // Live summary reflects the CURRENT filtered result set.
+        venuesVal.setText(String.valueOf(count));
+        int slotTotal = 0;
+        double rSum = 0;
+        int rN = 0;
+        for (VenueItem v : venues) {
+            if (matches(v, q, sport, area, budget)) {
+                slotTotal += v.slots;
+                if (v.rating > 0) {
+                    rSum += v.rating;
+                    rN++;
+                }
+            }
+        }
+        slotsVal.setText(String.valueOf(slotTotal));
+        ratingVal.setText(rN == 0 ? "New" : String.format(java.util.Locale.ROOT, "%.1f\u2605", rSum / rN));
+        bookingsVal.setText(String.valueOf(liveBookingCount()));
+
         if (count == 0) {
             resultList.getChildren().add(emptyState());
         }
+    }
+
+    /** Filter predicate shared by the list render and the live summary stats. */
+    private boolean matches(VenueItem venue, String q, String sport, String area, String budget) {
+        if (!q.isEmpty()) {
+            String combined = (venue.name + " " + venue.sport + " " + venue.area).toLowerCase();
+            if (!combined.contains(q)) {
+                return false;
+            }
+        }
+        if (sport != null && !"All Sports".equals(sport) && !venue.sport.toLowerCase().contains(sport.toLowerCase())) {
+            return false;
+        }
+        if (area != null && !"All Areas".equals(area) && !venue.area.equalsIgnoreCase(area)) {
+            return false;
+        }
+        if (budget != null && !"Any Budget".equals(budget)) {
+            if ("Under \u20b9500".equals(budget) && venue.price >= 500) {
+                return false;
+            }
+            if ("\u20b9500 - \u20b91000".equals(budget) && (venue.price < 500 || venue.price > 1000)) {
+                return false;
+            }
+            if ("Above \u20b91000".equals(budget) && venue.price <= 1000) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private javafx.scene.control.Label statValueLabel(String color) {
+        javafx.scene.control.Label v = new javafx.scene.control.Label("-");
+        v.setFont(Font.font("Segoe UI", FontWeight.BOLD, 25));
+        v.setStyle("-fx-text-fill: " + color + ";");
+        return v;
+    }
+
+    private VBox statCardWith(javafx.scene.control.Label valueLabel, String label, String color) {
+        VBox box = new VBox(4);
+        box.setPrefWidth(170);
+        box.setPadding(new Insets(18));
+        box.setStyle("-fx-background-color: #111827; -fx-border-color: " + PremiumUI.BORDER
+                + "; -fx-background-radius: 14px; -fx-border-radius: 14px;");
+        Label l = PremiumUI.small(label);
+        box.getChildren().addAll(valueLabel, l);
+        HomeView.applyHoverEffect(box);
+        return box;
     }
 
     private VBox venueCard(VenueItem venue) {
@@ -172,11 +221,14 @@ public class ExploreView implements Runnable {
         badges.getChildren().addAll(
                 PremiumUI.badge(venue.sport.toUpperCase(), PremiumUI.BLUE),
                 PremiumUI.badge("VERIFIED", PremiumUI.GREEN),
-                PremiumUI.badge(venue.slots + " SLOTS", PremiumUI.GOLD)
+                PremiumUI.badge(venue.slots + (venue.slots == 1 ? " OPEN SLOT" : " OPEN SLOTS"), PremiumUI.GOLD)
         );
 
         Label name = PremiumUI.title(venue.name, 21);
-        Label meta = PremiumUI.subtitle("📍 " + venue.area + ", Pune • " + venue.distance + " km away • ⭐ " + venue.rating + " rating");
+        String ratingText = venue.rating > 0
+                ? String.format(java.util.Locale.ROOT, "%.1f rating", venue.rating)
+                : "New venue";
+        Label meta = PremiumUI.subtitle("📍 " + venue.area + ", Pune • " + venue.distance + " km away • ⭐ " + ratingText);
         Label amenities = PremiumUI.small("Amenities: floodlights, parking, changing room, drinking water, digital pass enabled.");
 
         info.getChildren().addAll(badges, name, meta, amenities);
@@ -312,12 +364,84 @@ public class ExploreView implements Runnable {
         return "VENUE";
     }
 
+    // ---- Live stat helpers (recomputed every time Explore is opened) ----
+
+    /** Number of real, player-visible venues (approved + seeded). */
+    private int liveVenueCount() {
+        try {
+            return VenueController.getAllVenues().size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Venue slots currently published and NOT booked - real availability. */
+    private int liveOpenSlotCount() {
+        int open = 0;
+        try {
+            for (VenueModel v : VenueController.getAllVenues()) {
+                String name = v.getName();
+                if (name == null) {
+                    continue;
+                }
+                for (com.sport.model.SlotModel.SlotModel s
+                        : com.sport.controller.SlotController.SlotController.getVenueSlots(name)) {
+                    String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
+                    if (!com.sport.controller.PlayerController.BookingController
+                            .isSlotBooked(name, s.getDate(), range)) {
+                        open++;
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return open;
+    }
+
+    /** Average rating across rated venues only (honest "New" when none rated). */
+    private String liveVenueRatingLabel() {
+        double sum = 0;
+        int n = 0;
+        try {
+            for (VenueModel v : VenueController.getAllVenues()) {
+                if (v.getRating() > 0) {
+                    sum += v.getRating();
+                    n++;
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return n == 0 ? "New" : String.format(java.util.Locale.ROOT, "%.1f★", sum / n);
+    }
+
+    /** Total bookings across the platform (live). */
+    private int liveBookingCount() {
+        try {
+            return com.sport.controller.PlayerController.BookingController.getAllBookings().size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private List<VenueItem> getVenues() {
         ArrayList<VenueItem> list = new ArrayList<>();
 
         for (VenueModel venue : VenueController.getAllVenues()) {
             java.util.List<String> photos = VenueController.photosFor(venue);
             String photo = photos.isEmpty() ? null : photos.get(0);
+            // Live published (and still-open) slots for this venue, not a seeded number.
+            int openSlots = 0;
+            try {
+                for (com.sport.model.SlotModel.SlotModel s
+                        : com.sport.controller.SlotController.SlotController.getVenueSlots(venue.getName())) {
+                    String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
+                    if (!com.sport.controller.PlayerController.BookingController
+                            .isSlotBooked(venue.getName(), s.getDate(), range)) {
+                        openSlots++;
+                    }
+                }
+            } catch (Exception ignore) {
+            }
             list.add(new VenueItem(
                     venue.getId(),
                     venue.getName(),
@@ -326,7 +450,7 @@ public class ExploreView implements Runnable {
                     venue.getPrice(),
                     venue.getRating(),
                     venue.getDistanceKm(),
-                    venue.getSlots(),
+                    openSlots,
                     venue.getIcon(),
                     photo));
         }
@@ -338,6 +462,8 @@ public class ExploreView implements Runnable {
         combo.setPrefWidth(155);
         combo.setStyle(
                 "-fx-background-color: " + PremiumUI.SURFACE_2 + ";" +
+                "-fx-control-inner-background: " + PremiumUI.SURFACE_2 + ";" +
+                "-fx-text-base-color: " + PremiumUI.TEXT + ";" +
                 "-fx-text-fill: " + PremiumUI.TEXT + ";" +
                 "-fx-border-color: " + PremiumUI.BORDER + ";" +
                 "-fx-border-radius: 10px;" +

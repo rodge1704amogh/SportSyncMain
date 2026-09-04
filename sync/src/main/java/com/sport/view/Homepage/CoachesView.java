@@ -87,7 +87,7 @@ public class CoachesView implements Runnable {
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Coach Marketplace");
 
         populateStats();

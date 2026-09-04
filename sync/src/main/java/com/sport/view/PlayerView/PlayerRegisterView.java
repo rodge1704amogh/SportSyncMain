@@ -181,7 +181,7 @@ public class PlayerRegisterView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private Label feature(String text) {
@@ -230,6 +230,8 @@ public class PlayerRegisterView implements Runnable {
         control.setMaxWidth(Double.MAX_VALUE);
         control.setStyle(
                 "-fx-background-color: #1c2333;" +
+                "-fx-control-inner-background: #1c2333;" +
+                "-fx-text-base-color: #c9d1d9;" +
                 "-fx-text-fill: #c9d1d9;" +
                 "-fx-border-color: #30363d;" +
                 "-fx-border-radius: 10px;" +

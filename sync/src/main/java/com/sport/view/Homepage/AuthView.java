@@ -47,7 +47,7 @@ public class AuthView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox roleCard(String title, String desc, String buttonText, String color, Runnable action) {

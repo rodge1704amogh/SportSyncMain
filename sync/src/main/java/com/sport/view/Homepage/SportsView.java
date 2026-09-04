@@ -4,6 +4,8 @@ import com.sport.view.PlayerView.SupportView;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.PlayerNavigation;
+import com.sport.controller.VenueController.VenueController;
+import com.sport.model.VenueModel.VenueModel;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -60,7 +62,7 @@ public class SportsView implements Runnable {
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Sports");
     }
 
@@ -83,7 +85,10 @@ public class SportsView implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("SPORTS", "#58a6ff"),
-                PremiumUI.badge("6 SPORTS • 3 PRO VENUES", PremiumUI.GREEN),
+                PremiumUI.badge(com.sport.controller.StatsController.PlatformStats.sportLabel()
+                        + " SPORTS \u2022 "
+                        + com.sport.controller.StatsController.PlatformStats.venueLabel()
+                        + " PRO VENUES", PremiumUI.GREEN),
                 PremiumUI.badge("PUNE NETWORK", PremiumUI.GOLD)
         );
 
@@ -100,12 +105,12 @@ public class SportsView implements Runnable {
     private HBox statsRow() {
         HBox row = new HBox(16);
         row.getChildren().addAll(
-                PremiumUI.statCard("6", "Sports to play", PremiumUI.BLUE),
-                PremiumUI.statCard("3", "Pro venues", PremiumUI.GREEN),
-                PremiumUI.statCard("07 AM – 11 PM", "Daily availability", PremiumUI.PURPLE),
-                PremiumUI.statCard("₹400+", "Rates starting at", PremiumUI.GOLD)
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.sportLabel(), "Sports to play", PremiumUI.BLUE),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.venueLabel(), "Pro venues", PremiumUI.GREEN),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.openSlotsLabel(), "Open slots now", PremiumUI.PURPLE),
+                PremiumUI.statCard(com.sport.controller.StatsController.PlatformStats.minPriceLabel(), "Rates starting at", PremiumUI.GOLD)
         );
-        return row;
+return row;
     }
 
     private VBox sportsCard() {
@@ -151,14 +156,57 @@ public class SportsView implements Runnable {
         HBox header = PremiumUI.sectionHeader("🔥 Venues players are booking today", "Explore all →", () -> new ExploreView().run());
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                venueRow("⚽", "Turf Arena Baner", "Football 7s • Box Cricket", "₹900/hr • 07 AM – 11 PM", "LIVE", 1),
-                venueRow("🏸", "Smash Point Kothrud", "Badminton • 4 courts", "₹400/hr • 06 AM – 10 PM", "LIVE", 2),
-                venueRow("🏏", "Greenfield Cricket Hub", "Cricket Nets • Box Cricket", "₹1,200/hr • 06 AM – 09 PM", "LIVE", 3)
-        );
+        java.util.List<VenueModel> venues = VenueController.getAllVenues();
+        int shown = 0;
+        for (VenueModel venue : venues) {
+            if (shown >= 3) {
+                break; // "today" highlight row: show a few live venues
+            }
+            if (venue.getName() == null) {
+                continue;
+            }
+            String priceText = venue.getPrice() > 0 ? "\u20b9" + venue.getPrice() + "/hr" : "Pricing on view";
+            list.getChildren().add(venueRow(
+                    sportIcon(venue.getSport()),
+                    venue.getName(),
+                    (venue.getSport() == null ? "Sports" : venue.getSport())
+                            + (venue.getArea() == null ? "" : " \u2022 " + venue.getArea()),
+                    priceText,
+                    "LIVE",
+                    venue.getId()));
+            shown++;
+        }
+        if (shown == 0) {
+            list.getChildren().add(PremiumUI.subtitle(
+                    "No live venues yet \u2014 partner venues appear here as soon as they are approved."));
+        }
 
         card.getChildren().addAll(header, list);
         return card;
+    }
+
+    /** Emoji for a venue based on its sport. */
+    private String sportIcon(String sport) {
+        String lower = sport == null ? "" : sport.toLowerCase();
+        if (lower.contains("cricket")) {
+            return "\ud83c\udfcf";
+        }
+        if (lower.contains("football") || lower.contains("soccer") || lower.contains("turf")) {
+            return "\u26bd";
+        }
+        if (lower.contains("badminton")) {
+            return "\ud83c\udff8";
+        }
+        if (lower.contains("swim") || lower.contains("pool")) {
+            return "\ud83c\udfca";
+        }
+        if (lower.contains("basket")) {
+            return "\ud83c\udfc0";
+        }
+        if (lower.contains("tennis")) {
+            return "\ud83c\udfbe";
+        }
+        return "\ud83c\udfc6";
     }
 
     private VBox venueRow(String icon, String name, String sports, String meta, String status, int venueId) {

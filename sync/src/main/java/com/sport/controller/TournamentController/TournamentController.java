@@ -4,8 +4,10 @@ import com.sport.dao.EmailDao.EmailApiClient;
 import com.sport.dao.NotificationDao.NotificationDao;
 import com.sport.dao.TournamentDao.TournamentDao;
 import com.sport.dao.TournamentDao.TournamentFirestoreDao;
+import com.sport.dao.TournamentDao.TournamentRegistrationDao;
 import com.sport.model.NotificationModel.NotificationModel;
 import com.sport.model.TournamentModel.TournamentModel;
+import com.sport.model.TournamentModel.TournamentRegistrationModel;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -196,6 +198,206 @@ public class TournamentController {
 
         TournamentDao.closeRegistration(tournamentId.trim());
         return true;
+    }
+
+    // ===================== Team registrations (real, persisted) =====================
+
+    /** All team registrations across every tournament (live). */
+    public static ArrayList<TournamentRegistrationModel> getAllRegistrations() {
+        return TournamentRegistrationDao.getAll();
+    }
+
+    /** Real number of teams currently registered for one tournament. */
+    public static int registeredCount(String tournamentId) {
+        if (tournamentId == null) {
+            return 0;
+        }
+        int n = 0;
+        for (TournamentRegistrationModel r : TournamentRegistrationDao.getAll()) {
+            if (r.getTournamentId() != null && r.getTournamentId().equalsIgnoreCase(tournamentId.trim())) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Live list of teams registered for one tournament (for organizer review). */
+    public static ArrayList<TournamentRegistrationModel> registrationsFor(String tournamentId) {
+        ArrayList<TournamentRegistrationModel> result = new ArrayList<>();
+        if (tournamentId == null) {
+            return result;
+        }
+        for (TournamentRegistrationModel r : TournamentRegistrationDao.getAll()) {
+            if (r.getTournamentId() != null && r.getTournamentId().equalsIgnoreCase(tournamentId.trim())) {
+                result.add(r);
+            }
+        }
+        return result;
+    }
+
+    /** True if this player (by email, else name) already registered a team here. */
+    public static boolean hasPlayerRegistered(String tournamentId, String playerEmail, String playerName) {
+        if (tournamentId == null) {
+            return false;
+        }
+        String emailKey = playerEmail == null ? "" : playerEmail.trim().toLowerCase();
+        String nameKey = playerName == null ? "" : playerName.trim().toLowerCase();
+        for (TournamentRegistrationModel r : TournamentRegistrationDao.getAll()) {
+            if (r.getTournamentId() == null || !r.getTournamentId().equalsIgnoreCase(tournamentId.trim())) {
+                continue;
+            }
+            String rEmail = r.getPlayerEmail() == null ? "" : r.getPlayerEmail().trim().toLowerCase();
+            String rName = r.getPlayerName() == null ? "" : r.getPlayerName().trim().toLowerCase();
+            if (!emailKey.isEmpty() && !rEmail.isEmpty() && rEmail.equals(emailKey)) {
+                return true;
+            }
+            if (!nameKey.isEmpty() && rName.equals(nameKey)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static TournamentModel getTournamentById(String tournamentId) {
+        if (tournamentId == null) {
+            return null;
+        }
+        for (TournamentModel t : getAllTournaments()) {
+            if (t.getTournamentId() != null && t.getTournamentId().equalsIgnoreCase(tournamentId.trim())) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Register a team. Validates honestly and returns a status code:
+     *   OK            - registration persisted
+     *   NOT_FOUND     - unknown tournament
+     *   CLOSED        - registration closed
+     *   FULL          - all team slots taken
+     *   ALREADY       - this player already registered
+     */
+    /** Real entry-fee collected across an organizer's tournaments (from registrations). */
+    public static long entryRevenueForOrganizer(String organizerEmail) {
+        long total = 0;
+        if (organizerEmail == null) {
+            return 0;
+        }
+        String email = organizerEmail.trim().toLowerCase();
+        for (TournamentRegistrationModel r : TournamentRegistrationDao.getAll()) {
+            if (r.getTournamentId() == null) {
+                continue;
+            }
+            TournamentModel t = getTournamentById(r.getTournamentId());
+            if (t != null && t.getOrganizerEmail() != null
+                    && t.getOrganizerEmail().equalsIgnoreCase(email)) {
+                total += entryFeeAmount(r.getEntryFee());
+            }
+        }
+        return total;
+    }
+
+    /** Parse an entry-fee label ("Rs. 500", "₹1,000", "Free") into a rupee amount (0 if free/unparseable). */
+    public static int entryFeeAmount(String entryFee) {
+        if (entryFee == null || entryFee.trim().isEmpty()) {
+            return 0;
+        }
+        String f = entryFee.toLowerCase();
+        if (f.contains("free")) {
+            return 0;
+        }
+        StringBuilder digits = new StringBuilder();
+        for (char c : entryFee.toCharArray()) {
+            if (Character.isDigit(c)) {
+                digits.append(c);
+            }
+        }
+        if (digits.length() == 0) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(digits.toString());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Registration pre-check WITHOUT writing: returns OK / NOT_FOUND / CLOSED / ALREADY / FULL. */
+    public static String registrationEligibility(String tournamentId, String playerEmail, String playerName) {
+        TournamentModel tournament = getTournamentById(tournamentId);
+        if (tournament == null) {
+            return "NOT_FOUND";
+        }
+        if ("CLOSED".equalsIgnoreCase(tournament.getStatus())) {
+            return "CLOSED";
+        }
+        if (hasPlayerRegistered(tournamentId, playerEmail, playerName)) {
+            return "ALREADY";
+        }
+        int max = tournament.getMaxTeams();
+        if (max > 0 && registeredCount(tournamentId) >= max) {
+            return "FULL";
+        }
+        return "OK";
+    }
+
+    /**
+     * Finalize a registration after successful entry-fee payment. Idempotent:
+     * if the player already registered it just returns ALREADY. Returns status
+     * code like registerTeam().
+     */
+    public static String confirmRegistrationAfterPayment(String tournamentId, String teamName,
+                                                         String playerName, String playerEmail) {
+        return registerTeam(tournamentId, teamName, playerName, playerEmail);
+    }
+
+    public static String registerTeam(String tournamentId, String teamName,
+                                      String playerName, String playerEmail) {
+        TournamentModel tournament = getTournamentById(tournamentId);
+        if (tournament == null) {
+            return "NOT_FOUND";
+        }
+        if ("CLOSED".equalsIgnoreCase(tournament.getStatus())) {
+            return "CLOSED";
+        }
+        if (hasPlayerRegistered(tournamentId, playerEmail, playerName)) {
+            return "ALREADY";
+        }
+        int max = tournament.getMaxTeams();
+        if (max > 0 && registeredCount(tournamentId) >= max) {
+            return "FULL";
+        }
+
+        String regId = generateRegistrationId();
+        String when = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"));
+        String safeTeam = (teamName == null || teamName.trim().isEmpty())
+                ? (playerName == null ? "Team" : playerName.trim()) + "'s Team"
+                : teamName.trim();
+
+        TournamentRegistrationModel reg = new TournamentRegistrationModel(
+                regId,
+                tournament.getTournamentId(),
+                tournament.getName(),
+                safeTeam,
+                playerName == null ? "" : playerName.trim(),
+                playerEmail == null ? "" : playerEmail.trim(),
+                tournament.getEntryFee() == null ? "Free" : tournament.getEntryFee(),
+                when,
+                "REGISTERED"
+        );
+        TournamentRegistrationDao.add(reg);
+        return "OK";
+    }
+
+    private static String generateRegistrationId() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        Random random = new Random();
+        StringBuilder code = new StringBuilder("TRG-");
+        for (int i = 0; i < 6; i++) {
+            code.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        return code.toString();
     }
 
     private static String generateTournamentId() {

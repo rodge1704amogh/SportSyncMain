@@ -61,7 +61,6 @@ public class TournamentDetailView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.show(root);
     }
 }

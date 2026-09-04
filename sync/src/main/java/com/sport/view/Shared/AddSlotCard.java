@@ -11,6 +11,7 @@ import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
@@ -51,18 +52,38 @@ public class AddSlotCard {
                 "-fx-background-color: #161b22; -fx-control-inner-background: #161b22;"
                         + " -fx-text-fill: #c9d1d9; -fx-border-color: #30363d;"
                         + " -fx-border-radius: 8; -fx-background-radius: 8; -fx-font-size: 13px;");
+        // Dynamic calendar: past days are disabled; every other day is colour
+        // coded by how many standard hours the provider can still publish
+        // (green = plenty, gold = few, red = last hour); fully booked days are
+        // disabled. All counts come live from SlotController.
         datePicker.setDayCellFactory(picker -> new DateCell() {
             @Override
             public void updateItem(LocalDate d, boolean empty) {
                 super.updateItem(d, empty);
-                // Evaluate "today" on every render so past dates stay disabled
-                // automatically after a day change (no stale captured value).
-                if (d != null && d.isBefore(LocalDate.now())) {
+                if (d == null) {
+                    return;
+                }
+                if (d.isBefore(LocalDate.now())) {
                     setDisable(true);
                     setStyle("-fx-background-color: #21262d; -fx-text-fill: #6b7280;");
+                    setTooltip(null);
+                    return;
+                }
+                int open = SlotController.openHourCount(providerType, providerName, d);
+                if (open <= 0) {
+                    setDisable(true);
+                    setStyle("-fx-background-color: #21262d; -fx-text-fill: #6b7280;");
+                    setTooltip(new Tooltip("Fully booked - no hours left to publish"));
+                } else {
+                    String color = open >= 6 ? "#3fb950" : (open >= 3 ? "#d29922" : "#f85149");
+                    setStyle("-fx-text-fill: " + color + "; -fx-font-weight: bold;");
+                    setTooltip(new Tooltip(open + " hour(s) open on this day"));
                 }
             }
         });
+        // Dark-theme the control: light editor text, visible calendar button
+        // and a light-on-dark calendar popup.
+        PremiumUI.themeDatePicker(datePicker);
         // When the calendar opens, snap a blank/past value to the current day so
         // the picker auto-updates each new day.
         datePicker.showingProperty().addListener((obs, was, showing) -> {
@@ -74,14 +95,25 @@ public class AddSlotCard {
             }
         });
 
-        String[] times = {
-                "06:00 AM", "07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM",
-                "05:00 PM", "06:00 PM", "07:00 PM", "08:00 PM", "09:00 PM"
-        };
+        String[] times = SlotController.STANDARD_TIMES;
         ComboBox<String> timeBox = combo(times);
         timeBox.getSelectionModel().select(0);
-        Runnable refreshTimeState = () -> applyTimeAvailability(timeBox, times, datePicker.getValue());
+        Label dayHint = PremiumUI.small("");
+        Runnable refreshTimeState = () -> applyTimeAvailability(providerType, providerName, timeBox, times, datePicker.getValue());
+        Runnable refreshDayHint = () -> {
+            LocalDate d = datePicker.getValue();
+            if (d == null || d.isBefore(LocalDate.now())) {
+                dayHint.setText("");
+                return;
+            }
+            int open = SlotController.openHourCount(providerType, providerName, d);
+            dayHint.setText(open > 0
+                    ? open + " of " + times.length + " hours open on " + d.format(DATE_FMT) + "."
+                    : "Fully booked on " + d.format(DATE_FMT) + " - no hours left to publish.");
+            dayHint.setStyle("-fx-text-fill: " + (open > 0 ? "#3fb950" : "#f85149") + "; -fx-font-size: 12px;");
+        };
         refreshTimeState.run();
+        refreshDayHint.run();
 
         ComboBox<String> durationBox = combo("1 hour", "2 hours", "90 minutes");
         durationBox.getSelectionModel().select(0);
@@ -96,6 +128,7 @@ public class AddSlotCard {
 
         datePicker.valueProperty().addListener((obs, oldVal, newVal) -> {
             refreshTimeState.run();
+            refreshDayHint.run();
             message.setText("");
         });
 
@@ -146,6 +179,7 @@ public class AddSlotCard {
             datePicker.setValue(LocalDate.now());
             sportField.clear();
             refreshTimeState.run();
+            refreshDayHint.run();
 
             if (onAdded != null) {
                 onAdded.run();
@@ -155,7 +189,7 @@ public class AddSlotCard {
         card.getChildren().addAll(
                 title,
                 sub,
-                PremiumUI.small("Date (today or a future day)"), datePicker,
+                PremiumUI.small("Date (today or a future day)"), datePicker, dayHint,
                 PremiumUI.small("Start time"), timeBox,
                 PremiumUI.small("Duration"), durationBox,
                 PremiumUI.small("Sport"), sportField,
@@ -165,8 +199,10 @@ public class AddSlotCard {
         return card;
     }
 
-    /** Disables start times that have already elapsed when today is selected. */
-    private static void applyTimeAvailability(ComboBox<String> timeBox, String[] times, LocalDate picked) {
+    /** Disables start times that have already elapsed today, or that the provider
+     *  has already published / that are already booked for the selected date. */
+    private static void applyTimeAvailability(String providerType, String providerName,
+                                              ComboBox<String> timeBox, String[] times, LocalDate picked) {
         timeBox.setCellFactory(lv -> new ListCell<String>() {
             @Override
             protected void updateItem(String item, boolean empty) {
@@ -177,21 +213,33 @@ public class AddSlotCard {
                     return;
                 }
                 setText(item);
-                if (SlotController.isStartTimeInPast(item, picked)) {
+                if (picked == null) {
+                    setStyle(null);
+                    return;
+                }
+                String dateStr = picked.format(DATE_FMT);
+                boolean past = SlotController.isStartTimeInPast(item, picked);
+                boolean taken = !past && SlotController.slotConflict(providerType, providerName, dateStr, item) != null;
+                if (past || taken) {
                     setDisable(true);
+                    setText(item + (taken ? "  (Taken)" : "  (Passed)"));
                     setStyle("-fx-text-fill: #6b7280;");
                 } else {
+                    setDisable(false);
                     setStyle(null);
                 }
             }
         });
-        // If the currently selected time is now invalid (e.g. it passed), move
-        // selection to the first still-valid time.
+        // If the currently selected time is now invalid (passed or taken), move
+        // selection to the first still-open time.
         String current = timeBox.getValue();
-        if (current != null && SlotController.isStartTimeInPast(current, picked)) {
+        String dateStr = picked == null ? "" : picked.format(DATE_FMT);
+        if (current != null && (SlotController.isStartTimeInPast(current, picked)
+                || SlotController.slotConflict(providerType, providerName, dateStr, current) != null)) {
             String next = null;
             for (String t : times) {
-                if (!SlotController.isStartTimeInPast(t, picked)) {
+                if (!SlotController.isStartTimeInPast(t, picked)
+                        && SlotController.slotConflict(providerType, providerName, dateStr, t) == null) {
                     next = t;
                     break;
                 }
@@ -214,7 +262,7 @@ public class AddSlotCard {
         ComboBox<String> box = new ComboBox<>();
         box.getItems().addAll(items);
         box.setMaxWidth(Double.MAX_VALUE);
-        box.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+        box.setStyle("-fx-background-color: #161b22; -fx-control-inner-background: #161b22; -fx-text-base-color: #c9d1d9; -fx-text-fill: #c9d1d9;"
                 + " -fx-border-color: #30363d; -fx-border-radius: 8; -fx-background-radius: 8;"
                 + " -fx-font-size: 13px;");
         return box;

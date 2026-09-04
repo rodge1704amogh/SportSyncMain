@@ -21,6 +21,8 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.Cursor;
+import javafx.scene.paint.Color;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
@@ -41,17 +43,20 @@ public class PartnerMainLayout implements Runnable {
     private Button btnPricing;
     private Button btnRevenue;
     private Button btnOnboarding;
+    private Button btnMyForm;
     private Button btnHelp;
     private Button btnTournaments;
     private Button btnNotifications;
     private Button topBell;
+    private Runnable currentSection;   // rebuilds the visible section with fresh data
+    private static final String BELL_ROLE = "PARTNER";
 
     public PartnerMainLayout() {
         this("DASHBOARD");
     }
 
     public PartnerMainLayout(String page) {
-        root.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+        root.setBackground(bgFill(PremiumUI.BG, 0));
         root.setLeft(buildSidebar());
 
         VBox center = new VBox();
@@ -66,27 +71,30 @@ public class PartnerMainLayout implements Runnable {
         if (!AuthGuard.requirePartnerAccess()) {
             return;
         }
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
+        com.sport.view.Shared.WelcomeOverlay.playOnce(
+                com.sport.view.Shared.AppSession.getRole(),
+                com.sport.view.Shared.AppSession.getDisplayName());
     }
 
     private HBox buildTopBar() {
         HBox bar = new HBox(14);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setPadding(new Insets(16, 28, 16, 28));
-        bar.setStyle(
-                "-fx-background-color: #0d1117;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-border-width: 0 0 1 0;"
-        );
+        bar.setBackground(bgFill("#0d1117", 0));
+        bar.setBorder(stroke("#30363d", 0, 0, 0, 1, 0));
 
         sectionTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 19));
-        sectionTitle.setStyle("-fx-text-fill: #e6edf3;");
+        sectionTitle.setTextFill(Color.web("#e6edf3"));
 
         topBell = bellButton();
+
+        Button refresh = refreshButton();
 
         bar.getChildren().addAll(
                 sectionTitle,
                 PremiumUI.spacer(),
+                refresh,
                 topBell,
                 PremiumUI.badge("PARTNER • " + AppSession.getDisplayName().toUpperCase(), "#d29922"),
                 logoutButton()
@@ -99,34 +107,29 @@ public class PartnerMainLayout implements Runnable {
         int unread = NotificationDao.unreadCount("PARTNER", AppSession.getEmail());
         Button bell = new Button(unread > 0 ? "🔔 " + unread : "🔔");
         bell.setMnemonicParsing(false);
-        bell.setStyle(
-                "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#21262d") + ";" +
-                "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
-                "-fx-border-color: " + (unread > 0 ? "#f39c12" : "#30363d") + ";" +
-                "-fx-font-family: 'Segoe UI';" +
-                "-fx-font-size: 13px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 8 14;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;" +
-                "-fx-cursor: hand;");
-        bell.setOnAction(e -> showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications"));
+        bell.setBackground(bgFill(unread > 0 ? "#3b2f1a" : "#21262d", 10));
+        bell.setTextFill(Color.web(unread > 0 ? "#f39c12" : "#c9d1d9"));
+        bell.setBorder(stroke(unread > 0 ? "#f39c12" : "#30363d", 10));
+        bell.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+        bell.setPadding(new Insets(8, 14, 8, 14));
+        bell.setCursor(Cursor.HAND);
+        bell.setOnAction(e -> {
+            currentSection = () -> showPage(new ConsoleNotificationsView("PARTNER", this::refreshBell), btnNotifications, "Notifications");
+            currentSection.run();
+        });
         return bell;
     }
 
     private ScrollPane buildSidebar() {
-        VBox sidebar = new VBox(6);
+        VBox sidebar = new VBox(4);
         sidebar.setPrefWidth(250);
         sidebar.setPadding(new Insets(18, 12, 18, 12));
-        sidebar.setStyle(
-                "-fx-background-color: #0d1117;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-border-width: 0 1 0 0;"
-        );
+        sidebar.setBackground(bgFill("#0d1117", 0));
+        sidebar.setBorder(stroke("#30363d", 0, 0, 1, 0, 0));
 
         Label brand = new Label("🏟 Partner Console");
         brand.setFont(Font.font("Segoe UI", FontWeight.BOLD, 17));
-        brand.setStyle("-fx-text-fill: #e6edf3;");
+        brand.setTextFill(Color.web("#e6edf3"));
         VBox.setMargin(brand, new Insets(0, 0, 2, 8));
 
         Label tagline = PremiumUI.small("SportSync workspace");
@@ -139,20 +142,18 @@ public class PartnerMainLayout implements Runnable {
         btnPricing = navButton("💲", "Pricing Rules", () -> showPage(new PartnerPricingView(), btnPricing, "Pricing Rules"));
         btnRevenue = navButton("💼", "Revenue & Payouts", () -> showPage(new PartnerRevenueView(), btnRevenue, "Revenue & Payouts"));
         btnOnboarding = navButton("➕", "Venue Onboarding", () -> new PartnerOnboardingView().run());
+        btnMyForm = navButton("📋", "My Onboarding", () -> showPage(new PartnerProfileView(), btnMyForm, "My Onboarding"));
         btnHelp = navButton("🎧", "Help & Support", () -> showPage(new HelpSupportView("PARTNER"), btnHelp, "Help & Support"));
         btnTournaments = navButton("🏆", "Organize Tournament", () -> showPage(new TournamentOrganizerView("PARTNER"), btnTournaments, "Organize Tournament"));
-        btnNotifications = navButton("🔔", "Notifications", () -> showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications"));
+        btnNotifications = navButton("🔔", "Notifications", () -> showPage(new ConsoleNotificationsView("PARTNER", this::refreshBell), btnNotifications, "Notifications"));
 
         Region gap = new Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
 
         VBox sessionCard = new VBox(5);
         sessionCard.setPadding(new Insets(12));
-        sessionCard.setStyle(
-                "-fx-background-color: #161b22;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-background-radius: 10px;"
-        );
+        sessionCard.setBackground(bgFill("#161b22", 10));
+        sessionCard.setBorder(stroke("#30363d", 0));
         Label name = PremiumUI.title(
                 AppSession.getDisplayName().isBlank() ? "Partner" : AppSession.getDisplayName(), 15
         );
@@ -182,32 +183,22 @@ public class PartnerMainLayout implements Runnable {
         scroll.setFitToWidth(true);
         scroll.setFitToHeight(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPrefWidth(266);
-        scroll.setStyle(
-                "-fx-background: #0d1117;" +
-                "-fx-background-color: #0d1117;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-border-width: 0 1 0 0;"
-        );
+        scroll.setBackground(bgFill("#0d1117", 0));
+        scroll.setBorder(stroke("#30363d", 0, 0, 1, 0, 0));
         return scroll;
     }
 
     private Button logoutButton() {
         Button button = new Button("🚪  Logout");
         button.setMnemonicParsing(false);
-        button.setStyle(
-                "-fx-background-color: #21262d;" +
-                "-fx-text-fill: #f85149;" +
-                "-fx-border-color: #f85149;" +
-                "-fx-font-family: 'Segoe UI';" +
-                "-fx-font-size: 12px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-padding: 8 14;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;" +
-                "-fx-cursor: hand;"
-        );
+        button.setBackground(bgFill("#21262d", 10));
+        button.setTextFill(Color.web("#f85149"));
+        button.setBorder(stroke("#f85149", 10));
+        button.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+        button.setPadding(new Insets(8, 14, 8, 14));
+        button.setCursor(Cursor.HAND);
         button.setOnAction(e -> {
             AppSession.logout();
             new HomeView().run();
@@ -216,11 +207,12 @@ public class PartnerMainLayout implements Runnable {
     }
 
     private Button navButton(String icon, String text, Runnable action) {
+        Runnable tracked = () -> { currentSection = action; action.run(); };
         Button button = new Button(icon + "  " + text);
         button.setMaxWidth(Double.MAX_VALUE);
         button.setAlignment(Pos.CENTER_LEFT);
         button.setMnemonicParsing(false);
-        button.setOnAction(e -> action.run());
+        button.setOnAction(e -> tracked.run());
         navButtons.add(button);
         return button;
     }
@@ -230,21 +222,17 @@ public class PartnerMainLayout implements Runnable {
         button.setMaxWidth(Double.MAX_VALUE);
         button.setAlignment(Pos.CENTER_LEFT);
         button.setMnemonicParsing(false);
-        button.setStyle(
-                "-fx-background-color: transparent;" +
-                "-fx-text-fill: #8b949e;" +
-                "-fx-font-family: 'Segoe UI';" +
-                "-fx-font-size: 12px;" +
-                "-fx-padding: 9 14;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-cursor: hand;"
-        );
+        button.setBackground(bgFill("transparent", 10));
+        button.setTextFill(Color.web("#8b949e"));
+        button.setFont(Font.font("Segoe UI", 12));
+        button.setPadding(new Insets(9, 14, 9, 14));
+        button.setCursor(Cursor.HAND);
         return button;
     }
 
     private void select(String page) {
         if ("NOTIFICATIONS".equals(page)) {
-            showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications");
+            showPage(new ConsoleNotificationsView("PARTNER", this::refreshBell), btnNotifications, "Notifications");
         } else if ("TOURNAMENTS".equals(page)) {
             showPage(new TournamentOrganizerView("PARTNER"), btnTournaments, "Organize Tournament");
         } else if ("HELP".equals(page)) {
@@ -259,9 +247,54 @@ public class PartnerMainLayout implements Runnable {
             showPage(new PartnerPricingView(), btnPricing, "Pricing Rules");
         } else if ("REVENUE".equals(page)) {
             showPage(new PartnerRevenueView(), btnRevenue, "Revenue & Payouts");
+        } else if ("MYFORM".equals(page)) {
+            showPage(new PartnerProfileView(), btnMyForm, "My Onboarding");
         } else {
             showPage(overviewPage(), btnDashboard, "Dashboard");
         }
+    }
+
+    /**
+     * Recompute the header bell's unread count and restyle it live. Called on
+     * every navigation and by the notification page after marking read, so the
+     * badge never lags the real unread count.
+     */
+    private void refreshBell() {
+        if (topBell == null) {
+            return;
+        }
+        int unread = NotificationDao.unreadCount(BELL_ROLE, AppSession.getEmail());
+        topBell.setText(unread > 0 ? "🔔 " + unread : "🔔");
+        topBell.setBackground(bgFill(unread > 0 ? "#3b2f1a" : "#21262d", 10));
+        topBell.setTextFill(Color.web(unread > 0 ? "#f39c12" : "#c9d1d9"));
+        topBell.setBorder(stroke(unread > 0 ? "#f39c12" : "#30363d", 10));
+        topBell.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+        topBell.setPadding(new Insets(8, 14, 8, 14));
+        topBell.setCursor(Cursor.HAND);
+    }
+
+    /** Header button that rebuilds the current section with live data. */
+    private Button refreshButton() {
+        Button b = new Button("\u21bb  Refresh");
+        b.setMnemonicParsing(false);
+        b.setBackground(bgFill("#21262d", 10));
+        b.setTextFill(Color.web("#58a6ff"));
+        b.setBorder(stroke("#30363d", 10));
+        b.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+        b.setPadding(new Insets(8, 14, 8, 14));
+        b.setCursor(Cursor.HAND);
+        b.setOnAction(e -> refreshCurrent());
+        return b;
+    }
+
+    /** Rebuild whatever section is on screen so every stat re-queries live. */
+    private void refreshCurrent() {
+        if (currentSection == null) {
+            currentSection = () -> showPage(overviewPage(), btnDashboard, "Dashboard");
+        }
+        refreshBell();
+        currentSection.run();
+        refreshBell();
     }
 
     private void showPage(Node page, Button active, String title) {
@@ -272,29 +305,26 @@ public class PartnerMainLayout implements Runnable {
 
         pageHolder.getChildren().setAll(scroll);
         markActive(active);
+        refreshBell();
     }
 
     private void markActive(Button active) {
         for (Button button : navButtons) {
             boolean isActive = (button == active);
-            button.setStyle(
-                    "-fx-background-color: " + (isActive ? "#161b22" : "transparent") + ";" +
-                    (isActive ? "-fx-border-color: #30363d; -fx-border-radius: 10px;" : "") +
-                    "-fx-text-fill: " + (isActive ? "#ffffff" : "#8b949e") + ";" +
-                    "-fx-font-family: 'Segoe UI';" +
-                    "-fx-font-size: 13px;" +
-                    "-fx-font-weight: " + (isActive ? "bold" : "normal") + ";" +
-                    "-fx-padding: 10 14;" +
-                    "-fx-background-radius: 10px;" +
-                    "-fx-cursor: hand;"
-            );
+            button.setBackground(bgFill(isActive ? "#161b22" : "transparent", 10));
+            button.setBorder(stroke(isActive ? "#30363d" : "transparent", 10));
+            button.setTextFill(Color.web(isActive ? "#ffffff" : "#c9d1d9"));
+            button.setFont(Font.font("Segoe UI", isActive ? FontWeight.BOLD : FontWeight.NORMAL, 13));
+            button.setPadding(new Insets(8, 14, 8, 14));
+            button.setCursor(Cursor.HAND);
+            button.setFocusTraversable(false);
         }
     }
 
     private VBox overviewPage() {
         VBox content = new VBox(24);
         content.setPadding(new Insets(28, 40, 40, 40));
-        content.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+        content.setBackground(bgFill(PremiumUI.BG, 0));
 
         HBox badges = new HBox(9);
         int liveVenues = PartnerStats.venueCount();
@@ -441,7 +471,9 @@ public class PartnerMainLayout implements Runnable {
         VBox right = new VBox(4);
         right.setAlignment(Pos.CENTER_RIGHT);
         Label amt = PremiumUI.title(amount, 15);
-        amt.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+        amt.setWrapText(false);
+        amt.setMinWidth(Region.USE_PREF_SIZE);
+        amt.setTextFill(Color.web(PremiumUI.GREEN));
         right.getChildren().addAll(amt, PremiumUI.badge(status, color));
 
         line.getChildren().addAll(info, PremiumUI.spacer(), right);
@@ -493,7 +525,7 @@ public class PartnerMainLayout implements Runnable {
         Label title = PremiumUI.title("Revenue Snapshot", 20);
 
         Label big = PremiumUI.title("₹" + PartnerStats.revenue(), 30);
-        big.setStyle("-fx-text-fill: " + PremiumUI.GOLD + ";");
+        big.setTextFill(Color.web(PremiumUI.GOLD));
 
         Label sub = PremiumUI.small(PartnerStats.paidCount() + " paid booking(s) • "
                 + PartnerStats.bookingCount() + " total");
@@ -542,18 +574,30 @@ public class PartnerMainLayout implements Runnable {
         HBox row = new HBox(10);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(10));
-        row.setStyle(
-                "-fx-background-color: #161b22;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-border-radius: 10px;"
-        );
+        row.setBackground(bgFill("#161b22", 10));
+        row.setBorder(stroke("#30363d", 10));
 
         Label dot = new Label("●");
-        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
+        dot.setTextFill(Color.web(color));
+        dot.setFont(Font.font(13));
         Label t = PremiumUI.small(text);
 
         row.getChildren().addAll(dot, t);
         return row;
     }
+
+    private static Background bgFill(String hex, double radius) {
+        return new Background(new BackgroundFill(Color.web(hex), new CornerRadii(radius), Insets.EMPTY));
+    }
+
+    private static Border stroke(String hex, double radius) {
+        return new Border(new BorderStroke(Color.web(hex), BorderStrokeStyle.SOLID,
+                new CornerRadii(radius), BorderWidths.DEFAULT));
+    }
+
+    private static Border stroke(String hex, double radius, double top, double right, double bottom, double left) {
+        return new Border(new BorderStroke(Color.web(hex), BorderStrokeStyle.SOLID,
+                new CornerRadii(radius), new BorderWidths(top, right, bottom, left)));
+    }
+
 }

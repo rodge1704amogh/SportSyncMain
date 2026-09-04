@@ -58,6 +58,7 @@ public class PlayerDashboardView implements Runnable {
         right.setPrefWidth(390);
         right.getChildren().addAll(
                 profileCard(),
+                waitlistCard(),
                 quickActionsSection(),
                 rewardsCard(),
                 notificationsCard()
@@ -71,7 +72,9 @@ public class PlayerDashboardView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
+        com.sport.view.Shared.WelcomeOverlay.playOnce(
+                AppSession.getRole(), AppSession.getDisplayName());
     }
 
     private HBox topActions() {
@@ -84,6 +87,21 @@ public class PlayerDashboardView implements Runnable {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        Button refresh = new Button("\u21bb  Refresh");
+        refresh.setMnemonicParsing(false);
+        refresh.setStyle(
+                "-fx-background-color: #21262d;" +
+                "-fx-text-fill: #2ea043;" +
+                "-fx-border-color: #30363d;" +
+                "-fx-font-size: 12px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 8 14;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-cursor: hand;");
+        // One-click refresh: rebuild the whole dashboard so every stat re-queries live (REBUILD-WHOLE-DASHBOARD).
+        refresh.setOnAction(e -> new PlayerDashboardView().run());
+
         Label session = PremiumUI.badge("PLAYER SESSION • " + AppSession.getDisplayName(), PremiumUI.GREEN);
 
         Button logout = PremiumUI.ghostButton("Logout");
@@ -92,7 +110,7 @@ public class PlayerDashboardView implements Runnable {
             new PlayerLoginView().run();
         });
 
-        row.getChildren().addAll(home, spacer, session, logout);
+        row.getChildren().addAll(home, spacer, refresh, session, logout);
         return row;
     }
 
@@ -208,6 +226,10 @@ public class PlayerDashboardView implements Runnable {
         } else {
             int count = 0;
             for (BookingModel booking : bookings) {
+                String st = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase();
+                if (st.contains("CANCEL")) {
+                    continue;
+                }
                 list.getChildren().add(bookingRow(booking));
                 count++;
                 if (count >= 4) {
@@ -406,6 +428,82 @@ public class PlayerDashboardView implements Runnable {
         return card;
     }
 
+    private VBox waitlistCard() {
+        VBox card = PremiumUI.card();
+        card.getChildren().add(PremiumUI.title("My Waitlists", 20));
+
+        java.util.ArrayList<com.sport.model.WaitlistModel.WaitlistModel> entries = new java.util.ArrayList<>();
+        try {
+            String email = AppSession.getEmail();
+            if (email != null && !email.isBlank()) {
+                entries.addAll(com.sport.controller.WaitlistController.WaitlistController.getActiveForUser(email.trim()));
+            }
+        } catch (Exception ignore) {
+        }
+
+        if (entries.isEmpty()) {
+            Label empty = PremiumUI.subtitle("No active waitlists. Join one from a sold-out venue slot.");
+            empty.setWrapText(true);
+            card.getChildren().add(empty);
+            return card;
+        }
+
+        for (com.sport.model.WaitlistModel.WaitlistModel w : entries) {
+            VBox row = new VBox(4);
+            row.setStyle("-fx-background-color: #161b22; -fx-border-color: #30363d;"
+                    + " -fx-background-radius: 10px; -fx-border-radius: 10px; -fx-padding: 12;");
+
+            Label head;
+            boolean offered = com.sport.model.WaitlistModel.WaitlistModel.OFFERED.equals(w.getStatus());
+            if (offered) {
+                long remain = Math.max(0, (w.getOfferExpiresAt() - System.currentTimeMillis()) / 60000L);
+                head = PremiumUI.title("Slot held for you - ~" + remain + " min left", 14);
+                head.setStyle("-fx-text-fill: #3fb950; -fx-font-weight: bold;");
+            } else {
+                head = PremiumUI.title("#" + w.getPosition() + " in queue" 
+                        + (com.sport.model.WaitlistModel.WaitlistModel.AUTO_BOOK.equals(w.getMode()) ? "  •  Auto-Book ON" : ""), 14);
+                head.setStyle("-fx-text-fill: #d29922; -fx-font-weight: bold;");
+            }
+            Label meta = PremiumUI.small(w.getVenueName() + "  •  " + w.getBookingDate() + "  •  " + w.getTimeSlot()
+                    + "  •  ₹" + w.getPrice());
+            meta.setWrapText(true);
+            row.getChildren().addAll(head, meta);
+
+            HBox actions = new HBox(8);
+            actions.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            if (offered) {
+                Button claim = PremiumUI.blueButton("Book Now  —  ₹" + w.getPrice());
+                claim.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(claim, javafx.scene.layout.Priority.ALWAYS);
+                claim.setOnAction(e -> {
+                    com.sport.model.PlayerModel.BookingModel b =
+                            com.sport.controller.WaitlistController.WaitlistController.claimOffer(w.getId());
+                    if (b != null) {
+                        new com.sport.view.PlayerView.PlayerBookingConfirmationView(b).run();
+                    } else {
+                        new PlayerDashboardView().run();
+                    }
+                });
+                Button leave = PremiumUI.ghostButton("Decline");
+                leave.setOnAction(e -> {
+                    com.sport.controller.WaitlistController.WaitlistController.leaveWaitlist(w.getId());
+                    new PlayerDashboardView().run();
+                });
+                actions.getChildren().addAll(claim, leave);
+            } else {
+                Button leave = PremiumUI.ghostButton("Leave waitlist");
+                leave.setOnAction(e -> {
+                    com.sport.controller.WaitlistController.WaitlistController.leaveWaitlist(w.getId());
+                    new PlayerDashboardView().run();
+                });
+                actions.getChildren().add(leave);
+            }
+            row.getChildren().add(actions);
+            card.getChildren().add(row);
+        }
+        return card;
+    }
+
     private VBox notificationsCard() {
         VBox card = PremiumUI.card();
 
@@ -481,13 +579,19 @@ public class PlayerDashboardView implements Runnable {
 
         VBox right = new VBox(6);
         right.setAlignment(Pos.CENTER_RIGHT);
+        right.setMinWidth(150);
 
         Label amount = PremiumUI.title("₹" + booking.getAmount(), 18);
-        amount.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+        amount.setWrapText(false);
+        amount.setMinWidth(Region.USE_PREF_SIZE);
+        amount.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
 
         Label status = PremiumUI.badge(booking.getStatus() + " • " + booking.getPaymentStatus(), PremiumUI.GREEN);
+        status.setWrapText(false);
+        status.setMinWidth(Region.USE_PREF_SIZE);
 
         Button view = PremiumUI.ghostButton("View");
+        view.setMaxWidth(Double.MAX_VALUE);
         view.setOnAction(e -> new BookingsView().run());
 
         right.getChildren().addAll(amount, status, view);
@@ -550,7 +654,7 @@ public class PlayerDashboardView implements Runnable {
 
         javafx.scene.image.ImageView imageView = null;
 
-        // 1) Partner-uploaded photo wins.
+        // 1. Partner-uploaded photo wins.
         if (photoData != null && photoData.startsWith("data:image")) {
             javafx.scene.image.Image up = com.sport.util.ImageUtil.imageFromData(photoData);
             if (up != null) {
@@ -558,7 +662,7 @@ public class PlayerDashboardView implements Runnable {
             }
         }
 
-        // 2) Bundled asset by sport (never a mismatched id-based picture).
+        // 2. Bundled asset by sport (never a mismatched id-based picture).
         if (imageView == null && imagePath != null) {
             try {
                 java.io.InputStream stream = getClass().getResourceAsStream(imagePath);
@@ -661,11 +765,13 @@ public class PlayerDashboardView implements Runnable {
     private BookingModel getLatestBooking() {
         ArrayList<BookingModel> bookings = getPlayerBookings();
 
-        if (bookings.isEmpty()) {
-            return null;
+        for (BookingModel b : bookings) {
+            String st = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            if (!st.contains("CANCEL")) {
+                return b;
+            }
         }
-
-        return bookings.get(0);
+        return null;
     }
 
     /** The player's most-booked sport (real), or null when they have no bookings. */

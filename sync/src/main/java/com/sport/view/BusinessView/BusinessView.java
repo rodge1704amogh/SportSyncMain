@@ -15,8 +15,7 @@ public void run() {
 VBox center = new VBox(); center.setAlignment(Pos.CENTER); center.setPadding(new Insets(50));
 Label label = new Label("Business View"); label.setFont(Font.font("Arial", 30)); center.getChildren().add(label);
 BorderPane root = new BorderPane(); root.setTop(Navbar.getNavbar()); root.setCenter(center); root.setBottom(Footer.getFooter());
-Scene scene = new Scene(root, 1280, 800);
-Homepage.mystage.setScene(scene); }
+Homepage.show(root); }
 }
 */
 
@@ -63,8 +62,7 @@ public class BusinessView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.show(root);
     }
 }*/
 

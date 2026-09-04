@@ -21,6 +21,8 @@ public class LocationMapView extends VBox {
 
     private final String area;
     private final int venueId;
+    private final String locationUrl;
+    private final double[] kycCoords;
     private int zoom = 15;
 
     private double lat;
@@ -34,9 +36,17 @@ public class LocationMapView extends VBox {
     private final Label distanceRow = PremiumUI.small("-");
 
     public LocationMapView(int venueId) {
+        com.sport.model.VenueModel.VenueModel v =
+                com.sport.controller.VenueController.VenueController.getVenueById(venueId);
+        String realArea = (v != null && v.getArea() != null && !v.getArea().trim().isEmpty())
+                ? v.getArea().trim() : null;
+        String link = (v != null && v.getLocationUrl() != null && !v.getLocationUrl().trim().isEmpty())
+                ? v.getLocationUrl().trim() : null;
         int idx = venueId >= 1 && venueId <= 6 ? venueId - 1 : 0;
         this.venueId = venueId;
-        this.area = AREAS[idx];
+        this.area = realArea != null ? realArea : AREAS[idx];
+        this.locationUrl = link;
+        this.kycCoords = parseCoords(link);
 
         setSpacing(10);
         setPadding(new Insets(18));
@@ -72,7 +82,8 @@ public class LocationMapView extends VBox {
         getChildren().addAll(header, mapPane, status, distanceRow, openMaps);
 
         new Thread(() -> {
-            double[] coords = GeoApiClient.geocode(area, venueId);
+            // Prefer the exact spot from the partner's KYC Google Maps link.
+            double[] coords = kycCoords != null ? kycCoords : GeoApiClient.geocode(area, venueId);
             double[] user = GeoApiClient.userLocation();
             Platform.runLater(() -> {
                 lat = coords[0];
@@ -149,14 +160,74 @@ public class LocationMapView extends VBox {
     }
 
     private void openInBrowser() {
-        if (!located) {
+        if (!located && (locationUrl == null || locationUrl.trim().isEmpty())) {
             return;
         }
         try {
-            String url = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lon;
-            java.awt.Desktop.getDesktop().browse(new java.net.URI(url));
+            // Open the partner's KYC Google Maps link when present; else a pin search.
+            String url = (locationUrl != null && !locationUrl.trim().isEmpty())
+                    ? locationUrl.trim()
+                    : "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lon;
+            com.sport.dao.PaymentDao.Razorpay.openBrowser(url);
         } catch (Exception e) {
             status.setText("Could not open browser: " + e.getMessage());
         }
+    }
+
+    /** Coordinates parsed from a venue's KYC Google Maps link, or null. */
+    public static double[] coordsFor(int venueId) {
+        try {
+            com.sport.model.VenueModel.VenueModel v =
+                    com.sport.controller.VenueController.VenueController.getVenueById(venueId);
+            String link = (v != null && v.getLocationUrl() != null && !v.getLocationUrl().trim().isEmpty())
+                    ? v.getLocationUrl() : null;
+            if (link == null) {
+                com.sport.model.BusinessModel.BusinessModel b =
+                        com.sport.controller.BusinessController.BusinessController.getBusinessById(venueId);
+                link = (b != null && b.getLocationUrl() != null && !b.getLocationUrl().trim().isEmpty())
+                        ? b.getLocationUrl() : null;
+            }
+            return parseCoords(link);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Extracts decimal lat,lon from common Google Maps link shapes:
+     * "@lat,lng,zoom", "!3dlat!4dlng", "q=lat,lng", "ll=lat,lng".
+     * @return [lat, lon] or null if none found.
+     */
+    private static double[] parseCoords(String url) {
+        if (url == null || url.trim().isEmpty()) {
+            return null;
+        }
+        String u = url.trim();
+        // Links copied from Google often URL-encode the comma (%2C) / space (%20, +).
+        try {
+            u = java.net.URLDecoder.decode(u, "UTF-8");
+        } catch (Exception ignored) { }
+        java.util.regex.Matcher m;
+        m = java.util.regex.Pattern.compile("@(-?\\d{1,3}\\.\\d+),(-?\\d{1,3}\\.\\d+)").matcher(u);
+        if (m.find()) {
+            return new double[]{Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))};
+        }
+        m = java.util.regex.Pattern.compile("!3d(-?\\d{1,3}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)").matcher(u);
+        if (m.find()) {
+            return new double[]{Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))};
+        }
+        m = java.util.regex.Pattern.compile("(?:q|ll|query)=(-?\\d{1,3}\\.\\d+)[,\\s]+(-?\\d{1,3}\\.\\d+)").matcher(u);
+        if (m.find()) {
+            return new double[]{Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))};
+        }
+        m = java.util.regex.Pattern.compile("(-?\\d{1,3}\\.\\d{4,})[,\\s/](-?\\d{1,3}\\.\\d{4,})").matcher(u);
+        if (m.find()) {
+            double la = Double.parseDouble(m.group(1));
+            double lo = Double.parseDouble(m.group(2));
+            if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+                return new double[]{la, lo};
+            }
+        }
+        return null;
     }
 }
