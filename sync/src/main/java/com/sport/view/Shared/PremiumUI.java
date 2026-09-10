@@ -6,6 +6,7 @@ import javafx.animation.TranslateTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -34,12 +35,47 @@ public final class PremiumUI {
     private PremiumUI() {
     }
 
+    // ------------------------------------------------------------------
+    //  Anti "vertical text" guard
+    //  JavaFX lets ANY label shrink down to the width of "..." inside an
+    //  HBox; a wrapping label then breaks one character per line. Short
+    //  values (times, names, amounts, statuses) must never shrink - long
+    //  text keeps wrapping normally. Re-evaluated whenever text/font change.
+    // ------------------------------------------------------------------
+    private static final double SHORT_TEXT_PX = 170;
+
+    public static Label guardWidth(Label label) {
+        Runnable apply = () -> {
+            String t = label.getText();
+            boolean shortText = t != null && !t.isEmpty() && !t.contains("\n")
+                    && textWidth(t, label.getFont()) <= SHORT_TEXT_PX;
+            label.setMinWidth(shortText ? Region.USE_PREF_SIZE : Region.USE_COMPUTED_SIZE);
+        };
+        apply.run();
+        label.textProperty().addListener((obs, oldValue, newValue) -> apply.run());
+        label.fontProperty().addListener((obs, oldValue, newValue) -> apply.run());
+        return label;
+    }
+
+    /** Pixel width of {@code text} in {@code font} (no scene needed). */
+    public static double textWidth(String text, Font font) {
+        try {
+            javafx.scene.text.Text probe = new javafx.scene.text.Text(text);
+            if (font != null) {
+                probe.setFont(font);
+            }
+            return probe.getLayoutBounds().getWidth();
+        } catch (Exception e) {
+            return text == null ? 0 : text.length() * 8.0;
+        }
+    }
+
     public static Label title(String text, int size) {
         Label label = new Label(text);
         label.setWrapText(true);
         label.setFont(Font.font("Segoe UI", FontWeight.BOLD, size));
         label.setStyle("-fx-text-fill: " + TEXT + ";");
-        return label;
+        return guardWidth(label);
     }
 
     public static Label subtitle(String text) {
@@ -47,14 +83,14 @@ public final class PremiumUI {
         label.setWrapText(true);
         label.setFont(Font.font("Segoe UI", 14));
         label.setStyle("-fx-text-fill: " + MUTED + "; -fx-line-spacing: 3px;");
-        return label;
+        return guardWidth(label);
     }
 
     public static Label small(String text) {
         Label label = new Label(text);
         label.setWrapText(true);
         label.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 12px;");
-        return label;
+        return guardWidth(label);
     }
 
     public static Label badge(String text, String color) {
@@ -67,6 +103,7 @@ public final class PremiumUI {
                 "-fx-padding: 5 12;" +
                 "-fx-background-radius: 16px;"
         );
+        label.setMinWidth(Region.USE_PREF_SIZE); // badges never squeeze into vertical text
         return label;
     }
 
@@ -377,5 +414,218 @@ public final class PremiumUI {
                     "-fx-cursor: hand;"
             );
         });
+    }
+
+    // ------------------------------------------------------------------
+    //  Responsive two-column layout + tabular rows (no more vertical text)
+    // ------------------------------------------------------------------
+
+    /**
+     * Makes a {@code left | right} body split share the available width
+     * instead of demanding a fixed 770 + 390 px (which is wider than the
+     * console's content area, so labels were squeezed into one-word-per-line
+     * columns). Left grows, right keeps a sensible fixed width but shrinks
+     * on small windows.
+     */
+    public static void twoColumn(HBox body, Region left, Region right) {
+        body.setFillHeight(false);
+        left.setPrefWidth(Region.USE_COMPUTED_SIZE);
+        left.setMinWidth(0);
+        left.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(left, Priority.ALWAYS);
+        right.setMinWidth(260);
+        right.setPrefWidth(360);
+        right.setMaxWidth(420);
+        HBox.setHgrow(right, Priority.SOMETIMES);
+    }
+
+    /** Lays out {@code cols} side by side with equal, window-relative widths. */
+    public static void equalColumns(HBox row, Region... cols) {
+        row.setFillHeight(false);
+        for (Region col : cols) {
+            col.setMinWidth(0);
+            col.setPrefWidth(100);
+            col.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(col, Priority.ALWAYS);
+            if (!row.getChildren().contains(col)) {
+                row.getChildren().add(col);
+            }
+        }
+    }
+
+    /** Single-line cell text: never wraps, shows an ellipsis when squeezed. */
+    public static Label cell(String text, int size, String color, boolean bold) {
+        Label label = new Label(text == null ? "" : text);
+        label.setWrapText(false);
+        label.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        label.setMinWidth(0);
+        label.setMaxWidth(Double.MAX_VALUE);
+        label.setFont(Font.font("Segoe UI", bold ? FontWeight.BOLD : FontWeight.NORMAL, size));
+        label.setStyle("-fx-text-fill: " + (color == null ? TEXT : color) + ";");
+        if (text != null && !text.isEmpty()) {
+            label.setTooltip(new javafx.scene.control.Tooltip(text));
+        }
+        return label;
+    }
+
+    /** Small uppercase column caption used for table-like headers. */
+    public static Label columnCaption(String text) {
+        Label label = cell(text == null ? "" : text.toUpperCase(), 11, MUTED, true);
+        label.setTooltip(null);
+        return label;
+    }
+
+    /**
+     * Builds a table-like row: fixed-width columns for {@code widths[i] > 0},
+     * a growing column for {@code widths[i] == 0} (exactly one is expected).
+     */
+    public static HBox tableRow(Node[] cells, double[] widths) {
+        HBox row = new HBox(14);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setMinWidth(0);
+        for (int i = 0; i < cells.length; i++) {
+            Node node = cells[i];
+            double w = i < widths.length ? widths[i] : 0;
+            if (node instanceof Region) {
+                Region r = (Region) node;
+                if (w > 0) {
+                    r.setMinWidth(w);
+                    r.setPrefWidth(w);
+                    r.setMaxWidth(w);
+                } else {
+                    r.setMinWidth(0);
+                    r.setMaxWidth(Double.MAX_VALUE);
+                    HBox.setHgrow(r, Priority.ALWAYS);
+                }
+            }
+            row.getChildren().add(node);
+        }
+        return row;
+    }
+
+    /** Header row matching {@link #tableRow(Node[], double[])} column widths. */
+    public static HBox tableHeader(String[] captions, double[] widths) {
+        Node[] cells = new Node[captions.length];
+        for (int i = 0; i < captions.length; i++) {
+            cells[i] = columnCaption(captions[i]);
+        }
+        HBox header = tableRow(cells, widths);
+        header.setPadding(new Insets(2, 14, 6, 14));
+        header.setStyle("-fx-border-color: transparent transparent " + BORDER + " transparent; -fx-border-width: 0 0 1 0;");
+        return header;
+    }
+
+    // ------------------------------------------------------------------
+    //  Two-column form layout (KYC / onboarding): label ABOVE each control,
+    //  two equal halves of the available width, full-width rows on demand.
+    // ------------------------------------------------------------------
+
+    /** A grid whose two columns always split the card width 50/50. */
+    public static GridPane formGrid() {
+        GridPane grid = new GridPane();
+        grid.setHgap(22);
+        grid.setVgap(16);
+        ColumnConstraints left = new ColumnConstraints();
+        left.setPercentWidth(50);
+        left.setHgrow(Priority.ALWAYS);
+        left.setFillWidth(true);
+        ColumnConstraints right = new ColumnConstraints();
+        right.setPercentWidth(50);
+        right.setHgrow(Priority.ALWAYS);
+        right.setFillWidth(true);
+        grid.getColumnConstraints().addAll(left, right);
+        grid.setMaxWidth(Double.MAX_VALUE);
+        return grid;
+    }
+
+    /** Caption + control stacked vertically; the control stretches to the column width. */
+    public static VBox formField(String caption, Node control) {
+        Label label = new Label(caption);
+        label.setStyle("-fx-text-fill: " + TEXT + "; -fx-font-weight: bold; -fx-font-size: 12px;");
+        if (control instanceof Region) {
+            Region r = (Region) control;
+            r.setMaxWidth(Double.MAX_VALUE);
+            r.setPrefWidth(Region.USE_COMPUTED_SIZE);
+            r.setMinWidth(0);
+        }
+        VBox box = new VBox(6, label, control);
+        box.setMaxWidth(Double.MAX_VALUE);
+        box.setMinWidth(0);
+        GridPane.setHgrow(box, Priority.ALWAYS);
+        GridPane.setFillWidth(box, true);
+        return box;
+    }
+
+    /** Next free row index of a grid (GridPane.getRowCount() is unreliable before layout). */
+    public static int nextRow(GridPane grid) {
+        int max = -1;
+        for (Node child : grid.getChildren()) {
+            Integer r = GridPane.getRowIndex(child);
+            Integer span = GridPane.getRowSpan(child);
+            int last = (r == null ? 0 : r) + (span == null ? 1 : span) - 1;
+            if (last > max) {
+                max = last;
+            }
+        }
+        return max + 1;
+    }
+
+    /**
+     * Places {@code fields} left-to-right, top-to-bottom in two columns,
+     * starting on the first free row. A {@code null} entry ends the current
+     * row early so the next field starts on a fresh row.
+     */
+    public static void fillTwoColumns(GridPane grid, Node... fields) {
+        int col = 0;
+        int row = nextRow(grid);
+        for (Node f : fields) {
+            if (f == null) {
+                if (col == 1) {
+                    col = 0;
+                    row++;
+                }
+                continue;
+            }
+            grid.add(f, col, row);
+            if (++col == 2) {
+                col = 0;
+                row++;
+            }
+        }
+    }
+
+    /** Adds a node that spans both columns on its own row (bio, uploads, buttons). */
+    public static void addFullRow(GridPane grid, Node node) {
+        grid.add(node, 0, nextRow(grid), 2, 1);
+        if (node instanceof Region) {
+            ((Region) node).setMaxWidth(Double.MAX_VALUE);
+        }
+        GridPane.setHgrow(node, Priority.ALWAYS);
+        GridPane.setFillWidth(node, true);
+    }
+
+    /** Resets every input control found under {@code root} (text, combo, date, check, text area). */
+    public static void clearInputs(Node root) {
+        if (root == null) {
+            return;
+        }
+        java.util.ArrayDeque<Node> queue = new java.util.ArrayDeque<>();
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            Node n = queue.poll();
+            if (n instanceof javafx.scene.control.TextInputControl) {
+                ((javafx.scene.control.TextInputControl) n).clear();
+            } else if (n instanceof javafx.scene.control.ComboBoxBase) {
+                ((javafx.scene.control.ComboBoxBase<?>) n).setValue(null);
+            } else if (n instanceof javafx.scene.control.CheckBox) {
+                ((javafx.scene.control.CheckBox) n).setSelected(false);
+            } else if (n instanceof PasswordFieldBox) {
+                ((PasswordFieldBox) n).clear();
+                continue; // its inner fields are handled by clear()
+            }
+            if (n instanceof Parent) {
+                queue.addAll(((Parent) n).getChildrenUnmodifiable());
+            }
+        }
     }
 }

@@ -18,42 +18,246 @@ public class SlotController {
     public static final String PARTNER = "PARTNER";
     public static final String COACH = "COACH";
 
+    /** Result of a publish attempt: the slot when it went live, otherwise the reason it was refused. */
+    public static final class PublishResult {
+        public final SlotModel slot;
+        public final String error;
+        public final int playersNotified;
+        public final boolean emailQueued;
+
+        PublishResult(SlotModel slot, String error, int playersNotified, boolean emailQueued) {
+            this.slot = slot;
+            this.error = error;
+            this.playersNotified = playersNotified;
+            this.emailQueued = emailQueued;
+        }
+
+        public boolean ok() {
+            return slot != null;
+        }
+    }
+
     /**
      * Publishes a new slot for a partner (venue) or coach and notifies every player
-     * via the in-app notification center (and email when configured).
+     * via the in-app notification center (and e-mail when configured).
      *
-     * @return the created SlotModel
+     * The controller itself is the guard: the same provider can never publish the
+     * same day + start time twice, an hour that is already booked cannot be
+     * re-offered, and a start time that has already passed is refused - whichever
+     * screen (or test) calls it. The publish + duplicate check run under one lock so
+     * two clicks / two consoles cannot slip the same hour through together.
+     *
+     * @return the created SlotModel, or {@code null} when the slot was refused
+     *         (use {@link #publish} to get the reason)
      */
     public static SlotModel addSlot(String providerType, String providerName,
                                     String date, String timeSlot, String duration, String sport) {
-
-        String slotId = generateSlotId();
-        String addedAt = LocalDateTime.now()
-                .format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"));
-
-        SlotModel slot = new SlotModel(
-                slotId,
-                providerType,
-                providerName,
-                date,
-                timeSlot,
-                duration,
-                sport,
-                addedAt
-        );
-
-        SlotDao.add(slot);
-
-        broadcastSlotNotification(slot);
-
-        return slot;
+        return publish(providerType, providerName, date, timeSlot, duration, sport).slot;
     }
 
+    /** Same as {@link #addSlot} but reports why a slot was refused and how many players were told. */
+    public static PublishResult publish(String providerType, String providerName,
+                                        String date, String timeSlot, String duration, String sport) {
+        String type = COACH.equalsIgnoreCase(providerType) ? COACH : PARTNER;
+        String name = providerName == null ? "" : providerName.trim();
+        String day = date == null ? "" : date.trim();
+        String start = timeSlot == null ? "" : timeSlot.trim();
+        String dur = duration == null || duration.trim().isEmpty() ? "1 hour" : duration.trim();
+        String sp = sport == null ? "" : sport.trim();
+
+        if (name.isEmpty()) {
+            return new PublishResult(null, "Your account has no venue / coach name yet - complete onboarding first.", 0, false);
+        }
+        if (day.isEmpty() || dayMonthKey(day).isEmpty()) {
+            return new PublishResult(null, "Please pick a valid date.", 0, false);
+        }
+        if (start.isEmpty() || normStart(start).isEmpty()) {
+            return new PublishResult(null, "Please pick a start time.", 0, false);
+        }
+        java.time.LocalDate slotDay = null;
+        try {
+            String key = dateKeyForSlot(day);
+            if (!key.isEmpty()) {
+                slotDay = java.time.LocalDate.parse(key);
+            }
+        } catch (Exception ignore) {
+            slotDay = null;
+        }
+        if (slotDay != null && isStartTimeInPast(start, slotDay)) {
+            return new PublishResult(null, slotDay.isBefore(java.time.LocalDate.now())
+                    ? "You cannot publish a slot for a past date."
+                    : "That start time has already passed today - pick a later hour.", 0, false);
+        }
+
+        SlotModel slot;
+        synchronized (PUBLISH_LOCK) {
+            String conflict = slotConflict(type, name, day, start);
+            if (conflict != null) {
+                return new PublishResult(null, conflict, 0, false);
+            }
+            String slotId = generateSlotId();
+            String addedAt = LocalDateTime.now()
+                    .format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"));
+            slot = new SlotModel(slotId, type, name, day, start, dur, sp, addedAt);
+            SlotDao.add(slot);
+        }
+
+        String message = broadcastSlotNotification(slot);
+        boolean mailed = notifyPlayersByEmail(slot, message);
+        return new PublishResult(slot, null, playerAudienceSize(), mailed);
+    }
+
+    private static final Object PUBLISH_LOCK = new Object();
+
+    /** Players that receive slot broadcasts (everyone with an e-mail address on record). */
+    public static int playerAudienceSize() {
+        int n = 0;
+        try {
+            for (PlayerModel p : PlayerDao.getAll()) {
+                if (p != null && p.getEmail() != null && p.getEmail().contains("@")) {
+                    n++;
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        return n;
+    }
+
+    /** True when slot broadcasts also go out by e-mail (Brevo key + sender configured). */
+    public static boolean emailBroadcastEnabled() {
+        return EmailApiClient.isConfigured();
+    }
+
+    /** Every stored slot, including ones whose hour has already passed (admin / audit views). */
     public static ArrayList<SlotModel> getAllSlots() {
         return SlotDao.getAll();
     }
 
+    /** Only slots whose start time is still ahead - what players and consoles work with. */
+    public static ArrayList<SlotModel> getActiveSlots() {
+        ArrayList<SlotModel> out = new ArrayList<>();
+        for (SlotModel s : SlotDao.getAll()) {
+            if (s != null && !isExpired(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** Slots whose hour has passed (kept for history; never bookable). */
+    public static ArrayList<SlotModel> getExpiredSlots() {
+        ArrayList<SlotModel> out = new ArrayList<>();
+        for (SlotModel s : SlotDao.getAll()) {
+            if (s != null && isExpired(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The moment the slot starts (local clock). Null when the date/time text cannot be read - such a
+     * slot is treated as NOT expired so a formatting quirk never hides a live hour.
+     */
+    public static java.time.LocalDateTime startOf(String date, String timeSlot) {
+        try {
+            String key = dateKeyForSlot(date);
+            if (key == null || key.length() != 10) {
+                return null;
+            }
+            java.time.LocalDate day = java.time.LocalDate.parse(key);
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(\\d{1,2}):(\\d{2})\\s*(am|pm)?")
+                    .matcher(timeSlot == null ? "" : timeSlot.trim().toLowerCase(java.util.Locale.ROOT));
+            if (!m.find()) {
+                return null;
+            }
+            int hh = Integer.parseInt(m.group(1));
+            int mm = Integer.parseInt(m.group(2));
+            String ap = m.group(3);
+            if (ap != null) {
+                if (hh == 12) {
+                    hh = 0;
+                }
+                if ("pm".equals(ap)) {
+                    hh += 12;
+                }
+            }
+            if (hh > 23 || mm > 59) {
+                return null;
+            }
+            return day.atTime(hh, mm);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static java.time.LocalDateTime startOf(SlotModel s) {
+        return s == null ? null : startOf(s.getDate(), s.getTimeSlot());
+    }
+
+    /** End instant = start + duration (90 minutes -> 1 h 30 min, "2 hours" -> 2 h). */
+    public static java.time.LocalDateTime endOf(SlotModel s) {
+        java.time.LocalDateTime start = startOf(s);
+        return start == null ? null : start.plusMinutes(durationMinutes(s.getDuration()));
+    }
+
+    /** Duration in minutes ("90 minutes" -> 90, "2 hours" -> 120, unknown -> 60). */
+    public static int durationMinutes(String duration) {
+        if (duration == null) {
+            return 60;
+        }
+        String d = duration.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*(min|mins|minute|minutes|hr|hrs|hour|hours)?").matcher(d);
+        int minutes = 0;
+        boolean any = false;
+        while (m.find()) {
+            int value = Integer.parseInt(m.group(1));
+            String unit = m.group(2);
+            minutes += unit != null && unit.startsWith("min") ? value : value * 60;
+            any = true;
+        }
+        return any && minutes > 0 ? minutes : 60;
+    }
+
+    /**
+     * A slot is expired once its START time has passed: an hour that already began can no longer be
+     * booked, so it is discarded from every player list and console counter automatically. The check
+     * is made against the live clock on every read - no timer, no stale flag.
+     */
+    public static boolean isExpired(SlotModel s) {
+        return s != null && isExpired(s.getDate(), s.getTimeSlot());
+    }
+
+    public static boolean isExpired(String date, String timeSlot) {
+        java.time.LocalDateTime start = startOf(date, timeSlot);
+        return start != null && !start.isAfter(java.time.LocalDateTime.now());
+    }
+
+    /** Human state of a published slot: EXPIRED / BOOKED / OPEN (booked = has a live booking). */
+    public static String stateOf(SlotModel s) {
+        if (s == null) {
+            return "";
+        }
+        if (isExpired(s)) {
+            return isBooked(s.getProviderType(), s.getProviderName(), s.getDate(), s.getTimeSlot()) ? "PLAYED" : "EXPIRED";
+        }
+        return isBooked(s.getProviderType(), s.getProviderName(), s.getDate(), s.getTimeSlot()) ? "BOOKED" : "OPEN";
+    }
+
+    /** A provider's live (not yet started) slots - console lists, counters, conflict checks. */
     public static ArrayList<SlotModel> getSlotsForProvider(String providerType, String providerName) {
+        ArrayList<SlotModel> out = new ArrayList<>();
+        for (SlotModel s : SlotDao.getByProvider(providerType, providerName)) {
+            if (s != null && !isExpired(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** A provider's full history including hours that have passed (for "recent activity" views). */
+    public static ArrayList<SlotModel> getSlotsForProviderIncludingExpired(String providerType, String providerName) {
         return SlotDao.getByProvider(providerType, providerName);
     }
 
@@ -68,7 +272,7 @@ public class SlotController {
             return result;
         }
         String name = coachName.trim().toLowerCase(java.util.Locale.ROOT);
-        for (SlotModel s : SlotDao.getAll()) {
+        for (SlotModel s : getActiveSlots()) {
             if (s == null) {
                 continue;
             }
@@ -95,7 +299,7 @@ public class SlotController {
             return result;
         }
         String name = venueName.trim().toLowerCase(java.util.Locale.ROOT);
-        for (SlotModel s : SlotDao.getAll()) {
+        for (SlotModel s : getActiveSlots()) {
             if (s == null) {
                 continue;
             }
@@ -174,7 +378,7 @@ public class SlotController {
         boolean coach = COACH.equalsIgnoreCase(providerType);
 
         // 1) An existing published slot (booked or not) on the same day+start.
-        for (SlotModel s : getSlotsForProvider(providerType, providerName)) {
+        for (SlotModel s : getSlotsForProviderIncludingExpired(providerType, providerName)) {
             if (s == null || s.getTimeSlot() == null) {
                 continue;
             }
@@ -296,6 +500,97 @@ public class SlotController {
         return dayNum + " " + mon;
     }
 
+    /**
+     * Year-aware normalised date key ("yyyy-MM-dd") for a free-form slot date,
+     * used to build waitlist / booking compound keys so that
+     * "Today • Fri, 04 Sep", "Fri, 04 Sep 2026" and "04/09/2026" all map to
+     * the same slot. If the text carries no 4-digit year, the year is inferred
+     * as the next occurrence of that day/month (today or later), which is what
+     * a booking chip always means. Returns "" when no day+month can be found.
+     */
+    public static String dateKeyForSlot(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "";
+        }
+        int day;
+        int month;
+        Integer year = null;
+
+        // Already ISO ("2026-09-04")? Use it as-is.
+        java.util.regex.Matcher iso = java.util.regex.Pattern
+                .compile("\\b(20\\d{2})-(\\d{1,2})-(\\d{1,2})\\b").matcher(raw);
+        // Numeric Indian-style "04/09/2026", "04-09-26", "4/9" (day first).
+        java.util.regex.Matcher numeric = java.util.regex.Pattern
+                .compile("\\b(\\d{1,2})[/-](\\d{1,2})(?:[/-](\\d{2,4}))?\\b").matcher(raw);
+
+        if (iso.find()) {
+            year = Integer.parseInt(iso.group(1));
+            month = Integer.parseInt(iso.group(2));
+            day = Integer.parseInt(iso.group(3));
+        } else if (numeric.find()) {
+            day = Integer.parseInt(numeric.group(1));
+            month = Integer.parseInt(numeric.group(2));
+            if (numeric.group(3) != null) {
+                int y = Integer.parseInt(numeric.group(3));
+                year = y < 100 ? 2000 + y : y;
+            }
+        } else {
+            String dayMonth = dayMonthKey(raw); // "dd mmm" or ""
+            if (dayMonth.isEmpty()) {
+                return "";
+            }
+            day = Integer.parseInt(dayMonth.substring(0, 2));
+            month = monthNumber(dayMonth.substring(3));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(20\\d{2})\\b").matcher(raw);
+            if (m.find()) {
+                year = Integer.parseInt(m.group(1));
+            }
+        }
+        if (month < 1 || month > 12 || day < 1 || day > 31) {
+            return "";
+        }
+
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (year == null) {
+            year = today.getYear();
+            try {
+                java.time.LocalDate candidate = java.time.LocalDate.of(year, month, day);
+                if (candidate.isBefore(today.minusDays(1))) {
+                    year++; // e.g. it's Dec 30 and the chip says "02 Jan" -> next year
+                }
+            } catch (java.time.DateTimeException ignore) {
+                // e.g. 29 Feb in a non-leap year - fall through and let the
+                // final construction below handle/clamp it.
+            }
+        }
+
+        try {
+            return java.time.LocalDate.of(year, month, day).toString(); // yyyy-MM-dd
+        } catch (java.time.DateTimeException e) {
+            // Invalid combination (31 Apr etc.) - still give a stable key so
+            // callers never crash; it just won't match a real date.
+            return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", year, month, day);
+        }
+    }
+
+    private static int monthNumber(String abbr) {
+        switch (abbr) {
+            case "jan": return 1;
+            case "feb": return 2;
+            case "mar": return 3;
+            case "apr": return 4;
+            case "may": return 5;
+            case "jun": return 6;
+            case "jul": return 7;
+            case "aug": return 8;
+            case "sep": return 9;
+            case "oct": return 10;
+            case "nov": return 11;
+            case "dec": return 12;
+            default: return 0;
+        }
+    }
+
     private static String monthAbbr(String month) {
         String m = month.length() >= 3 ? month.substring(0, 3) : month;
         switch (m) {
@@ -377,7 +672,8 @@ public class SlotController {
         return String.format(java.util.Locale.ROOT, "%02d:%02d %s", out12, mm, suffix);
     }
 
-    private static void broadcastSlotNotification(SlotModel slot) {
+    /** Posts the in-app broadcast to every player and returns the message text (reused for e-mail). */
+    private static String broadcastSlotNotification(SlotModel slot) {
         String entity = COACH.equalsIgnoreCase(slot.getProviderType()) ? "coach" : "venue";
         String type = COACH.equalsIgnoreCase(slot.getProviderType()) ? "COACH SLOT OPENED" : "NEW VENUE SLOT";
         String color = COACH.equalsIgnoreCase(slot.getProviderType()) ? "#a371f7" : "#3fb950";
@@ -408,16 +704,19 @@ public class SlotController {
                 : (slot.getProviderName() == null ? sport : slot.getProviderName().trim()));
 
         NotificationDao.add(note);
-
-        notifyPlayersByEmail(slot, message);
+        return message;
     }
 
-    private static void notifyPlayersByEmail(SlotModel slot, String message) {
+    private static boolean notifyPlayersByEmail(SlotModel slot, String message) {
         if (!EmailApiClient.isConfigured()) {
-            return; // demo without email configured - in-app notification still works
+            return false; // demo without email configured - in-app notification still works
         }
+        if (message == null) {
+            message = slot.getProviderName() + " opened a new slot on " + slot.getDate() + " at " + slot.getTimeSlot() + ".";
+        }
+        final String text = message;
 
-        new Thread(() -> {
+        Thread t = new Thread(() -> {
             String subject = "New " + (COACH.equalsIgnoreCase(slot.getProviderType())
                     ? "coaching" : "venue") + " slot on SportSync";
             try {
@@ -436,7 +735,7 @@ public class SlotController {
                         String body = "<div style=\"font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#c9d1d9;"
                                 + "padding:28px;border-radius:14px;\">"
                                 + "<h2 style=\"color:#3fb950;margin:0 0 8px 0;\">New slot available</h2>"
-                                + "<p style=\"color:#c9d1d9;\">" + message + "</p>"
+                                + "<p style=\"color:#c9d1d9;\">" + text + "</p>"
                                 + bookButton
                                 + "<p style=\"color:#8b949e;font-size:12px;margin:6px 0 0 0;\">Tap the button or open the SportSync app and go to "
                                 + (COACH.equalsIgnoreCase(slot.getProviderType()) ? "Find a Coach" : "Explore Venues")
@@ -448,7 +747,10 @@ public class SlotController {
             } catch (Exception e) {
                 System.out.println("Slot notification email failed: " + e.getMessage());
             }
-        }).start();
+        }, "slot-mail");
+        t.setDaemon(true);
+        t.start();
+        return true;
     }
 
     private static String generateSlotId() {

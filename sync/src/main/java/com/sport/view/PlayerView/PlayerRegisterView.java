@@ -6,10 +6,10 @@ import com.sport.view.Homepage.Footer;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PasswordFieldBox;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
@@ -76,11 +76,14 @@ public class PlayerRegisterView implements Runnable {
         sportCombo.setPromptText("Select Preferred Sport");
         styleControl(sportCombo);
 
-        PasswordField txtPass = password("Password");
-        PasswordField txtConfirm = password("Confirm Password");
+        PasswordFieldBox txtPass = password("Password");
+        PasswordFieldBox txtConfirm = password("Confirm Password");
 
         Label msg = new Label();
         msg.setWrapText(true);
+
+        // Same player Terms & Conditions as the login screen - creating an account signs you in.
+        com.sport.view.Shared.TermsAndConditions.Gate terms = com.sport.view.Shared.TermsAndConditions.gate("PLAYER");
 
         Button submit = PremiumUI.primaryButton("Create Player Account");
         submit.setMaxWidth(Double.MAX_VALUE);
@@ -127,6 +130,10 @@ public class PlayerRegisterView implements Runnable {
                 return;
             }
 
+            if (!terms.check(email, msg)) {
+                return;
+            }
+
             int id = (int) (System.currentTimeMillis() % Integer.MAX_VALUE);
 
             PlayerModel newPlayer = new PlayerModel(
@@ -139,7 +146,10 @@ public class PlayerRegisterView implements Runnable {
             );
 
             PlayerController.addPlayer(newPlayer);
+            terms.record(newPlayer.getEmail());
+            com.sport.controller.NotificationController.Notify.welcomePlayer(newPlayer.getName(), newPlayer.getEmail());
             AppSession.login("PLAYER", newPlayer.getName(), newPlayer.getEmail());
+            com.sport.view.Shared.WelcomeOverlay.resetForNewLogin();
 
             Runnable pendingAction = AppSession.consumePendingPlayerAction();
             if (pendingAction != null) {
@@ -147,6 +157,7 @@ public class PlayerRegisterView implements Runnable {
             } else {
                 new PlayerDashboardView().run();
             }
+            com.sport.view.Shared.WelcomeOverlay.playAfterLogin("PLAYER", newPlayer.getName());
         });
 
         Button login = PremiumUI.ghostButton("Already have an account? Login");
@@ -168,6 +179,7 @@ public class PlayerRegisterView implements Runnable {
                 txtPass,
                 fieldLabel("Confirm Password"),
                 txtConfirm,
+                terms.node(),
                 msg,
                 submit,
                 login
@@ -181,7 +193,7 @@ public class PlayerRegisterView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private Label feature(String text) {
@@ -211,18 +223,10 @@ public class PlayerRegisterView implements Runnable {
         return field;
     }
 
-    private PasswordField password(String prompt) {
-        PasswordField field = new PasswordField();
+    /** Password input with a Show / Hide eye toggle (shared component). */
+    private PasswordFieldBox password(String prompt) {
+        PasswordFieldBox field = new PasswordFieldBox();
         field.setPromptText(prompt);
-        field.setStyle(
-                "-fx-background-color: #1c2333;" +
-                "-fx-text-fill: #c9d1d9;" +
-                "-fx-prompt-text-fill: #6e7681;" +
-                "-fx-border-color: #30363d;" +
-                "-fx-border-radius: 10px;" +
-                "-fx-background-radius: 10px;" +
-                "-fx-padding: 10 12;"
-        );
         return field;
     }
 

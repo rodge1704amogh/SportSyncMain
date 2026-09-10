@@ -30,4 +30,12 @@ public class VerificationDao {
             }
         }
     }
+
+    /** Replaces the stored request for this email (or inserts it if unknown). */
+    public static void update(VerificationModel request) {
+        if (request == null || request.getEmail() == null) {
+            return;
+        }
+        add(request); // add() already does replace-by-email
+    }
 }

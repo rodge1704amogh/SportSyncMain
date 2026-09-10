@@ -10,9 +10,10 @@ import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
 import com.sport.view.PlayerView.PlayerLoginView;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PasswordFieldBox;
+import com.sport.view.Shared.ForgotPasswordDialog;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
@@ -64,10 +65,19 @@ public class PartnerLoginView implements Runnable {
         Label subtitle = new Label("Manage your sports venue business.");
         subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
 
-        TextField txtEmail = input("Business Email", "rajesh@turfarena.com");
-        PasswordField txtPass = password("Password", "password123");
+        // No pre-filled demo identity: the partner types their own account.
+        TextField txtEmail = input("Business Email", "");
+        PasswordFieldBox txtPass = password("Password", "");
         Label msg = new Label();
         msg.setWrapText(true);
+
+        // Partner-specific Terms & Conditions - sign-in is blocked until accepted (once per account/version).
+        com.sport.view.Shared.TermsAndConditions.Gate terms = com.sport.view.Shared.TermsAndConditions.gate("PARTNER");
+        txtEmail.focusedProperty().addListener((obs, was, now) -> {
+            if (!now) {
+                terms.syncWithAccount(txtEmail.getText());
+            }
+        });
 
         Button loginBtn = primaryButton("Access Partner Console");
         loginBtn.setOnAction(e -> {
@@ -79,43 +89,64 @@ public class PartnerLoginView implements Runnable {
                 return;
             }
 
+            if (!terms.check(email, msg)) {
+                return;
+            }
+
             BusinessModel business = BusinessController.authenticate(email, pass);
 
             if (business != null) {
+                terms.record(business.getEmail());
                 AppSession.login("PARTNER", business.getOwnerName(), business.getEmail());
+                com.sport.view.Shared.WelcomeOverlay.resetForNewLogin();
                 new PartnerDashboardView().run();
+                com.sport.view.Shared.WelcomeOverlay.playAfterLogin("PARTNER", business.getOwnerName());
             } else {
-                showError(msg, "Invalid credentials. Try rajesh@turfarena.com / password123");
+                showError(msg, "Invalid email or password. New partner? Start venue onboarding below - your login works once the admin approves the venue.");
             }
         });
 
         HBox quick = new HBox(10);
-        Button demoBtn = secondaryButton("Use Demo Credentials");
-        demoBtn.setOnAction(e -> {
-            txtEmail.setText("rajesh@turfarena.com");
-            txtPass.setText("password123");
+        Button clearBtn = secondaryButton("Clear");
+        clearBtn.setOnAction(e -> {
+            txtEmail.clear();
+            txtPass.clear();
             msg.setText("");
         });
 
         Button helpBtn = secondaryButton("Help");
-        helpBtn.setOnAction(e -> info("Partner Login Help", "Use rajesh@turfarena.com / password123 for the demo venue partner account."));
+        helpBtn.setOnAction(e -> info("Partner Login Help",
+                "Sign in with the business email and password you chose during venue onboarding. "
+                + "Your console opens once the SportSync admin has approved the venue. "
+                + "Forgot the password? Use 'Forgot password?' below to reset it with a one-time code."));
 
-        quick.getChildren().addAll(demoBtn, helpBtn);
+        quick.getChildren().addAll(clearBtn, helpBtn);
 
         Button onboardBtn = outlineButton("New Partner? Start Venue Onboarding");
         onboardBtn.setOnAction(e -> new PartnerOnboardingView().run());
 
         VBox switchBox = switchRoleBox();
 
+        Button forgotBtn = new Button("Forgot password?");
+        forgotBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #58a6ff; -fx-padding: 4 0; -fx-cursor: hand;");
+        forgotBtn.setOnAction(e -> ForgotPasswordDialog.open("PARTNER", txtEmail.getText(), resetEmail -> {
+            txtEmail.setText(resetEmail);
+            txtPass.clear();
+            msg.setText("Password updated - sign in with your new password.");
+            msg.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px; -fx-font-weight: bold;");
+        }));
+
         card.getChildren().addAll(
                 title,
                 subtitle,
                 fieldLabel("Email"), txtEmail,
                 fieldLabel("Password"), txtPass,
+                terms.node(),
                 msg,
                 loginBtn,
                 quick,
                 onboardBtn,
+                forgotBtn,
                 divider(),
                 switchBox
         );
@@ -133,7 +164,7 @@ public class PartnerLoginView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox switchRoleBox() {
@@ -219,11 +250,10 @@ public class PartnerLoginView implements Runnable {
         return field;
     }
 
-    private PasswordField password(String prompt, String value) {
-        PasswordField field = new PasswordField();
-        field.setText(value);
+    /** Password input with a Show / Hide eye toggle (shared component). */
+    private PasswordFieldBox password(String prompt, String value) {
+        PasswordFieldBox field = new PasswordFieldBox(value);
         field.setPromptText(prompt);
-        field.setStyle("-fx-background-color: #1c2333; -fx-text-fill: #c9d1d9; -fx-prompt-text-fill: #6e7681; -fx-border-color: #30363d; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 10 12;");
         return field;
     }
 
@@ -273,6 +303,7 @@ public class PartnerLoginView implements Runnable {
 
     private void info(String title, String message) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        com.sport.view.Shared.AppTheme.own(alert);
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(message);

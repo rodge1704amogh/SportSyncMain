@@ -100,6 +100,9 @@ public final class CoachStats {
     }
 
     private static boolean isPaid(BookingModel b) {
+        if (b != null && b.getStatus() != null && b.getStatus().toUpperCase(Locale.ROOT).contains("CANCEL")) {
+            return false; // cancelled sessions are refunded, not earned
+        }
         String ps = b.getPaymentStatus();
         return ps == null || !ps.toLowerCase(Locale.ROOT).contains("unpaid");
     }
@@ -173,10 +176,36 @@ public final class CoachStats {
     /** Estimated coaching hours available from published slots. */
     public static int openSlotHours() {
         int hours = 0;
+        String name = com.sport.view.Shared.AppSession.getDisplayName();
         for (SlotModel s : mySlots()) {
-            hours += parseDurationHours(s.getDuration());
+            String coach = s.getProviderName() == null ? name : s.getProviderName();
+            boolean booked;
+            try {
+                booked = com.sport.controller.PlayerController.BookingController.isCoachSlotBooked(coach, s.getDate(), s.getTimeSlot());
+            } catch (Exception e) {
+                booked = false;
+            }
+            if (!booked) {
+                hours += parseDurationHours(s.getDuration());
+            }
         }
         return hours;
+    }
+
+    /** Published session hours that already have a student (locked). */
+    public static int bookedSlotCount() {
+        int n = 0;
+        String name = com.sport.view.Shared.AppSession.getDisplayName();
+        for (SlotModel s : mySlots()) {
+            String coach = s.getProviderName() == null ? name : s.getProviderName();
+            try {
+                if (com.sport.controller.PlayerController.BookingController.isCoachSlotBooked(coach, s.getDate(), s.getTimeSlot())) {
+                    n++;
+                }
+            } catch (Exception ignore) {
+            }
+        }
+        return n;
     }
 
     private static int parseDurationHours(String duration) {

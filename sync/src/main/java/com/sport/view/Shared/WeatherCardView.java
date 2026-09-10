@@ -11,16 +11,25 @@ import javafx.scene.layout.VBox;
 
 public class WeatherCardView extends VBox {
 
-    private static final String[] AREAS = {"Baner", "Kothrud", "Hinjawadi", "Viman Nagar", "Kalyani Nagar", "Baner"};
-    private static final String[] SPORTS = {"Football / Box Cricket", "Badminton", "Cricket", "Tennis", "Swimming", "Gaming"};
+    /** Indoor venue types / sports never get the "outdoor play" weather advice. */
+    private static final String[] INDOOR_HINTS = {"indoor", "badminton", "swimming", "gaming", "pool", "lounge", "table tennis", "squash", "gym", "fitness"};
 
     private final String area;
     private final String sport;
 
+    /** Legacy id-based constructor: resolves area / sport / venue type from the venue's verified application. */
     public WeatherCardView(int venueId) {
-        int idx = venueId >= 1 && venueId <= 6 ? venueId - 1 : 0;
-        this.area = AREAS[idx];
-        this.sport = SPORTS[idx];
+        this(areaOf(venueId), sportOf(venueId), typeOf(venueId));
+    }
+
+    /**
+     * @param area      locality / city from the application (used for the weather lookup); may be blank
+     * @param sport     venue sport from the application; may be blank
+     * @param venueType "Outdoor Turf", "Indoor Court", ... from the application; may be blank
+     */
+    public WeatherCardView(String area, String sport, String venueType) {
+        this.area = area == null ? "" : area.trim();
+        this.sport = ((sport == null ? "" : sport) + " " + (venueType == null ? "" : venueType)).trim();
 
         setPadding(new Insets(18));
         setStyle(
@@ -30,13 +39,41 @@ public class WeatherCardView extends VBox {
                 "-fx-border-radius: 14px;"
         );
 
-        getChildren().addAll(PremiumUI.title("Live weather • " + area, 20),
+        if (this.area.isEmpty()) {
+            getChildren().addAll(PremiumUI.title("Live weather", 20),
+                    PremiumUI.small("No location in the venue's application yet - weather shows once the partner adds a city."));
+            return;
+        }
+        getChildren().addAll(PremiumUI.title("Live weather • " + this.area, 20),
                 PremiumUI.small("Fetching live conditions..."));
 
         new Thread(() -> {
-            WeatherModel weather = WeatherApiClient.fetch(area);
+            WeatherModel weather = WeatherApiClient.fetch(this.area);
             Platform.runLater(() -> populate(weather));
         }).start();
+    }
+
+    private static com.sport.controller.ListingController.ListingProfile.Venue profileOf(int venueId) {
+        try {
+            return com.sport.controller.ListingController.ListingProfile.venue(venueId);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String areaOf(int venueId) {
+        com.sport.controller.ListingController.ListingProfile.Venue v = profileOf(venueId);
+        return v == null ? "" : v.locationLabel();
+    }
+
+    private static String sportOf(int venueId) {
+        com.sport.controller.ListingController.ListingProfile.Venue v = profileOf(venueId);
+        return v == null ? "" : v.sport;
+    }
+
+    private static String typeOf(int venueId) {
+        com.sport.controller.ListingController.ListingProfile.Venue v = profileOf(venueId);
+        return v == null ? "" : v.venueType;
     }
 
     private void populate(WeatherModel weather) {
@@ -79,9 +116,13 @@ public class WeatherCardView extends VBox {
     private String playHint(WeatherModel weather) {
         String cond = weather.getCondition().toLowerCase();
         boolean wet = cond.contains("rain") || cond.contains("thunder") || cond.contains("drizzle");
-        boolean indoor = sport.toLowerCase().contains("badminton")
-                || sport.toLowerCase().contains("swimming")
-                || sport.toLowerCase().contains("gaming");
+        boolean indoor = false;
+        for (String hint : INDOOR_HINTS) {
+            if (sport.toLowerCase().contains(hint)) {
+                indoor = true;
+                break;
+            }
+        }
 
         if (wet) {
             return indoor ? "RAIN OUTSIDE — INDOOR PLAY UNAFFECTED" : "RAIN — PICK AN INDOOR SPORT TODAY";

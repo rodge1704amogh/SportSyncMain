@@ -16,7 +16,6 @@ import com.sport.view.Shared.PremiumUI;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -82,22 +81,25 @@ public class SupportView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(formCard(), ticketsBox);
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(faqCard(), howItWorksCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new SupportView().run(), false);
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Help & Support");
 
         refreshTicketsAsync();
@@ -188,6 +190,7 @@ public class SupportView implements Runnable {
                         refreshTicketsAsync();
 
                         Alert done = new Alert(Alert.AlertType.INFORMATION);
+                        com.sport.view.Shared.AppTheme.own(done);
                         done.setTitle("Support Request Submitted");
                         done.setHeaderText("Ticket " + ticket.getTicketId() + " created");
                         done.setContentText("Category: " + ticket.getCategory() + "\nStatus: OPEN\n\nTrack it below — the admin team will resolve it soon.");

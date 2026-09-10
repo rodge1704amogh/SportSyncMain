@@ -1,0 +1,132 @@
+/* ============================================================
+   SportSync – application-wide dark theme
+   Attached once to every Scene by Homepage.show() / applyTheme().
+   Inline setStyle(...) calls in the views still win where present;
+   this sheet fixes the parts inline styles can NOT reach:
+   ComboBox popups, TextArea content, DatePicker, Alerts/Dialogs,
+   TableView cells, Tooltips, and any control left unstyled.
+   ============================================================ */
+
+.root {
+    -fx-base: #161b22;
+    -fx-background: #0d1117;
+    -fx-control-inner-background: #1c2333;
+    -fx-text-background-color: #c9d1d9;   /* default text on controls */
+    -fx-text-inner-color: #c9d1d9;        /* text inside text inputs   */
+    -fx-focus-color: #58a6ff;
+    -fx-faint-focus-color: #58a6ff22;
+    -fx-accent: #238636;
+    -fx-font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ---------- text inputs ---------- */
+.text-field, .password-field, .text-area, .combo-box-base, .date-picker, .spinner {
+    -fx-background-color: #1c2333;
+    -fx-text-fill: #c9d1d9;
+    -fx-prompt-text-fill: #6e7681;
+    -fx-border-color: #30363d;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-highlight-fill: #1f6feb;
+    -fx-highlight-text-fill: white;
+}
+.text-field:focused, .password-field:focused, .text-area:focused, .combo-box-base:focused, .date-picker:focused {
+    -fx-border-color: #58a6ff;
+}
+/* TextArea paints its own inner content region – must be styled separately */
+.text-area .content {
+    -fx-background-color: #1c2333;
+    -fx-background-radius: 8px;
+}
+.text-area .scroll-pane, .text-area .scroll-pane .viewport {
+    -fx-background-color: transparent;
+}
+
+/* ---------- ComboBox (button + popup list) ---------- */
+.combo-box .list-cell {
+    -fx-text-fill: #c9d1d9;
+    -fx-background-color: transparent;
+}
+.combo-box-popup .list-view {
+    -fx-background-color: #161b22;
+    -fx-border-color: #30363d;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
+}
+.combo-box-popup .list-view .list-cell {
+    -fx-background-color: #161b22;
+    -fx-text-fill: #c9d1d9;
+    -fx-padding: 8 12;
+}
+.combo-box-popup .list-view .list-cell:hover,
+.combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: #1f6feb;
+    -fx-text-fill: white;
+}
+.combo-box .arrow, .date-picker .arrow, .spinner .increment-arrow, .spinner .decrement-arrow {
+    -fx-background-color: #8b949e;
+}
+
+/* ---------- CheckBox / RadioButton / ToggleButton ---------- */
+.check-box, .radio-button { -fx-text-fill: #c9d1d9; }
+.check-box .box, .radio-button .radio {
+    -fx-background-color: #1c2333;
+    -fx-border-color: #30363d;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+}
+.check-box:selected .mark { -fx-background-color: white; }
+.check-box:selected .box  { -fx-background-color: #238636; -fx-border-color: #238636; }
+
+/* ---------- ScrollPane / ScrollBar ---------- */
+.scroll-pane, .scroll-pane .viewport { -fx-background-color: transparent; }
+.scroll-bar { -fx-background-color: transparent; }
+.scroll-bar .track { -fx-background-color: #0d1117; -fx-background-radius: 6px; }
+.scroll-bar .thumb { -fx-background-color: #30363d; -fx-background-radius: 6px; }
+.scroll-bar .thumb:hover { -fx-background-color: #484f58; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; -fx-padding: 0; }
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-shape: " "; -fx-padding: 0; }
+
+/* ---------- TableView ---------- */
+.table-view {
+    -fx-background-color: #0d1117;
+    -fx-border-color: #30363d;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+}
+.table-view .column-header-background { -fx-background-color: #161b22; -fx-background-radius: 10px 10px 0 0; }
+.table-view .column-header, .table-view .filler { -fx-background-color: transparent; -fx-border-color: transparent #30363d transparent transparent; }
+.table-view .column-header .label { -fx-text-fill: #8b949e; -fx-font-weight: bold; -fx-font-size: 11px; }
+.table-view .table-row-cell { -fx-background-color: #0d1117; -fx-border-color: transparent transparent #161b22 transparent; }
+.table-view .table-row-cell:odd { -fx-background-color: #0f141b; }
+.table-view .table-row-cell:hover { -fx-background-color: #161b22; }
+.table-view .table-row-cell:selected { -fx-background-color: #1f2a3d; }
+.table-view .table-cell { -fx-text-fill: #c9d1d9; -fx-alignment: CENTER_LEFT; -fx-padding: 8 10; }
+.table-view .placeholder .label { -fx-text-fill: #8b949e; }
+
+/* ---------- Alerts / Dialogs (Waitlist, Forgot password, info popups) ---------- */
+.dialog-pane { -fx-background-color: #161b22; }
+.dialog-pane .header-panel { -fx-background-color: #0d1117; }
+.dialog-pane .header-panel .label { -fx-text-fill: #e6edf3; -fx-font-size: 16px; -fx-font-weight: bold; }
+.dialog-pane .content.label, .dialog-pane .label { -fx-text-fill: #c9d1d9; }
+.dialog-pane .button-bar .button {
+    -fx-background-color: #21262d; -fx-text-fill: #c9d1d9; -fx-border-color: #30363d;
+    -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 8 16; -fx-cursor: hand;
+}
+.dialog-pane .button-bar .button:default { -fx-background-color: #238636; -fx-text-fill: white; -fx-border-color: #238636; }
+.dialog-pane .button-bar .button:hover { -fx-background-color: #30363d; }
+.dialog-pane .button-bar .button:default:hover { -fx-background-color: #2ea043; }
+
+/* ---------- Tooltip / ContextMenu / Menu ---------- */
+.tooltip { -fx-background-color: #21262d; -fx-text-fill: #c9d1d9; -fx-background-radius: 6px; -fx-font-size: 12px; }
+.context-menu, .menu-item { -fx-background-color: #161b22; }
+.menu-item .label { -fx-text-fill: #c9d1d9; }
+.menu-item:focused { -fx-background-color: #1f6feb; }
+
+/* ---------- Separator / ProgressBar ---------- */
+.separator .line { -fx-border-color: #30363d; }
+.progress-bar .track { -fx-background-color: #21262d; -fx-background-radius: 6px; }
+.progress-bar .bar { -fx-background-color: #238636; -fx-background-radius: 6px; }
+
+/* ---------- Labels left unstyled default to readable text ---------- */
+.label { -fx-text-fill: #c9d1d9; }

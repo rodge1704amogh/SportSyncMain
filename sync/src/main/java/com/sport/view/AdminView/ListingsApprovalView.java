@@ -157,7 +157,7 @@ public class ListingsApprovalView extends BorderPane {
     /** Load every venue listing (seeded + approved partners) with live prices. */
     private void loadVenues() {
         venues.clear();
-        for (VenueModel v : VenueController.getAllVenues()) {
+        for (VenueModel v : com.sport.util.Recency.newestFirstById(VenueController.getAllVenues(), VenueModel::getId)) {
             String name = v.getName() == null ? "Venue" : v.getName();
             String sport = (v.getSport() == null || v.getSport().trim().isEmpty()) ? "Multi-Sport" : v.getSport();
             String area = (v.getArea() == null || v.getArea().trim().isEmpty()) ? "Pune" : v.getArea();

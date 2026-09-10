@@ -9,7 +9,6 @@ import com.sport.view.Shared.DemoState;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
@@ -22,7 +21,7 @@ public class CoachKYCFormView implements Runnable {
     @Override
     public void run() {
         VBox content = new VBox(24);
-        content.setPadding(new Insets(30, 55, 45, 55));
+        content.setPadding(new Insets(30, 40, 45, 40));
         content.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
         Button back = PremiumUI.ghostButton("← Back");
@@ -40,9 +39,7 @@ public class CoachKYCFormView implements Runnable {
         VBox formCard = PremiumUI.card();
         formCard.setPadding(new Insets(26));
 
-        GridPane form = new GridPane();
-        form.setHgap(18);
-        form.setVgap(16);
+        GridPane form = PremiumUI.formGrid();   // two equal halves of the card width
 
         TextField name = input("Full legal name");
         TextField email = input("Login email (used to sign in after approval)");
@@ -59,6 +56,7 @@ public class CoachKYCFormView implements Runnable {
         TextField phone = input("Mobile number");
         TextField city = input("City");
         TextField experience = input("Years of coaching experience");
+        TextField sessionFee = input("Fee per 1-on-1 session in rupees, e.g. 700");
         TextField idProof = input("Aadhaar / PAN last 4 digits");
         TextField certificate = input("Certificate / federation proof");
 
@@ -138,47 +136,24 @@ public class CoachKYCFormView implements Runnable {
         });
         VBox certCell = new VBox(8, chooseCerts, certStatus, certStrip);
 
-        form.add(label("Full Name"), 0, 0);
-        form.add(name, 1, 0);
-
-        form.add(label("Login Email *"), 0, 1);
-        form.add(email, 1, 1);
-
-        form.add(label("Password *"), 0, 2);
-        form.add(password, 1, 2);
-
-        form.add(label("Confirm Password *"), 0, 3);
-        form.add(confirmPassword, 1, 3);
-
-        form.add(label("Phone"), 0, 4);
-        form.add(phone, 1, 4);
-
-        form.add(label("City"), 0, 5);
-        form.add(city, 1, 5);
-
-        form.add(label("Primary Sport"), 0, 6);
-        form.add(sport, 1, 6);
-
-        form.add(label("Coaching Level"), 0, 7);
-        form.add(coachingLevel, 1, 7);
-
-        form.add(label("Experience"), 0, 8);
-        form.add(experience, 1, 8);
-
-        form.add(label("ID Proof"), 0, 9);
-        form.add(idProof, 1, 9);
-
-        form.add(label("Certificate"), 0, 10);
-        form.add(certificate, 1, 10);
-
-        form.add(label("Bio"), 0, 11);
-        form.add(bio, 1, 11);
-
-        form.add(label("ID Proof Photo *"), 0, 12);
-        form.add(idCell, 1, 12);
-
-        form.add(label("Certificates *"), 0, 13);
-        form.add(certCell, 1, 13);
+        // Text fields split equally over the two halves; wide items (bio, uploads) span both.
+        PremiumUI.fillTwoColumns(form,
+                PremiumUI.formField("Full Name *", name),
+                PremiumUI.formField("Login Email *", email),
+                PremiumUI.formField("Password *", password),
+                PremiumUI.formField("Confirm Password *", confirmPassword),
+                PremiumUI.formField("Phone *", phone),
+                PremiumUI.formField("City *", city),
+                PremiumUI.formField("Primary Sport *", sport),
+                PremiumUI.formField("Coaching Level *", coachingLevel),
+                PremiumUI.formField("Experience (years) *", experience),
+                PremiumUI.formField("Session fee (₹) *", sessionFee),
+                PremiumUI.formField("ID Proof (Aadhaar / PAN last 4) *", idProof),
+                PremiumUI.formField("Certificate / Federation proof *", certificate));
+        PremiumUI.addFullRow(form, PremiumUI.formField("Bio", bio));
+        PremiumUI.fillTwoColumns(form,
+                PremiumUI.formField("ID Proof Photo *", idCell),
+                PremiumUI.formField("Certificates *", certCell));
 
         Label msg = new Label();
         msg.setWrapText(true);
@@ -201,6 +176,7 @@ public class CoachKYCFormView implements Runnable {
                     || sport.getValue() == null
                     || coachingLevel.getValue() == null
                     || experience.getText().trim().isEmpty()
+                    || sessionFee.getText().trim().isEmpty()
                     || idProof.getText().trim().isEmpty()
                     || certificate.getText().trim().isEmpty()) {
                 showError(msg, "Please complete all required KYC fields, including your login email and password.");
@@ -248,6 +224,18 @@ public class CoachKYCFormView implements Runnable {
                 return;
             }
 
+            int feeValue;
+            try {
+                feeValue = Integer.parseInt(sessionFee.getText().replaceAll("[^0-9]", ""));
+                if (feeValue < 50 || feeValue > 50000) {
+                    showError(msg, "Session fee must be between ₹50 and ₹50,000.");
+                    return;
+                }
+            } catch (NumberFormatException ex) {
+                showError(msg, "Please enter your fee per session (numbers only).");
+                return;
+            }
+
             DemoState.coachSubmit(name.getText().trim());
             com.sport.controller.VerificationController.VerificationController.submitCoachKyc(
                     name.getText().trim(),
@@ -260,8 +248,11 @@ public class CoachKYCFormView implements Runnable {
                             + " | Phone: " + phone.getText().trim()
                             + " | City: " + city.getText().trim()
                             + " | Experience: " + experience.getText().trim() + " yrs"
+                            + " | Session fee: Rs." + feeValue
                             + " | ID proof: " + idProof.getText().trim()
-                            + " | Certificate: " + certificate.getText().trim(),
+                            + " | Certificate: " + certificate.getText().trim()
+                            + (bio.getText() == null || bio.getText().trim().isEmpty()
+                                ? "" : " | Bio: " + bio.getText().trim().replace("|", "/").replace("\n", " ")),
                     idProofData[0],
                     certData);
 
@@ -271,12 +262,35 @@ public class CoachKYCFormView implements Runnable {
             submit.setDisable(true);
         });
 
+        // ---- Clear: resets every field, dropdown, bio and both uploads ----
+        Button clear = PremiumUI.ghostButton("Clear form");
+        clear.setOnAction(ev -> {
+            PremiumUI.clearInputs(form);
+            idProofData[0] = null;
+            idThumbBox.getChildren().clear();
+            idThumbBox.setVisible(false);
+            idThumbBox.setManaged(false);
+            idStatus.setText("No ID proof uploaded.");
+            certData.clear();
+            certStrip.getChildren().clear();
+            certStrip.setVisible(false);
+            certStrip.setManaged(false);
+            certStatus.setText("No certificates uploaded yet.");
+            msg.setText("");
+            submit.setDisable(false);
+            name.requestFocus();
+        });
+
+        HBox actions = new HBox(12, submit, clear);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(submit, Priority.ALWAYS);
+
         formCard.getChildren().addAll(
                 PremiumUI.title("KYC Form", 24),
-                PremiumUI.subtitle("All fields are required for verification."),
+                PremiumUI.subtitle("Fields marked * are required for verification."),
                 form,
                 msg,
-                submit
+                actions
         );
 
         content.getChildren().addAll(back, hero, formCard);
@@ -286,7 +300,7 @@ public class CoachKYCFormView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private void goBack() {
@@ -319,14 +333,16 @@ public class CoachKYCFormView implements Runnable {
     }
 
     private void styleControl(Control control) {
-        control.setPrefWidth(320);
+        control.setMaxWidth(Double.MAX_VALUE);
+        // Same height as the text inputs: password boxes get the 10/12 padding, combos keep 4.
+        String pad = (control instanceof TextInputControl) ? "10 12" : "4";
         control.setStyle(
                 "-fx-background-color: #1c2333;" +
                 "-fx-text-fill: #c9d1d9;" +
                 "-fx-border-color: #30363d;" +
                 "-fx-border-radius: 10px;" +
                 "-fx-background-radius: 10px;" +
-                "-fx-padding: 4;"
+                "-fx-padding: " + pad + ";"
         );
     }
 

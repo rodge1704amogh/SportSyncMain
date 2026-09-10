@@ -13,11 +13,11 @@ import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.ConsoleNotificationsView;
 import com.sport.view.Shared.HelpSupportView;
 import com.sport.view.Shared.TournamentOrganizerView;
+import com.sport.view.Shared.LiveRefresh;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -41,10 +41,13 @@ public class PartnerMainLayout implements Runnable {
     private Button btnPricing;
     private Button btnRevenue;
     private Button btnOnboarding;
+    private Button btnMyApplication;
     private Button btnHelp;
     private Button btnTournaments;
     private Button btnNotifications;
     private Button topBell;
+    private LiveRefresh liveRefresh;
+    private String currentPage = "DASHBOARD";
 
     public PartnerMainLayout() {
         this("DASHBOARD");
@@ -66,7 +69,7 @@ public class PartnerMainLayout implements Runnable {
         if (!AuthGuard.requirePartnerAccess()) {
             return;
         }
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private HBox buildTopBar() {
@@ -83,9 +86,12 @@ public class PartnerMainLayout implements Runnable {
         sectionTitle.setStyle("-fx-text-fill: #e6edf3;");
 
         topBell = bellButton();
+        liveRefresh = new LiveRefresh(this::rerenderCurrentPage);
+        HBox.setMargin(liveRefresh.getNode(), new Insets(0, 0, 0, 18));
 
         bar.getChildren().addAll(
                 sectionTitle,
+                liveRefresh.getNode(),
                 PremiumUI.spacer(),
                 topBell,
                 PremiumUI.badge("PARTNER • " + AppSession.getDisplayName().toUpperCase(), "#d29922"),
@@ -96,9 +102,22 @@ public class PartnerMainLayout implements Runnable {
 
     /** Bell with an unread count; opens the console notification center. */
     private Button bellButton() {
-        int unread = NotificationDao.unreadCount("PARTNER", AppSession.getEmail());
-        Button bell = new Button(unread > 0 ? "🔔 " + unread : "🔔");
+        Button bell = new Button();
         bell.setMnemonicParsing(false);
+        styleBell(bell, NotificationDao.unreadCount("PARTNER", AppSession.getEmail()));
+        bell.setOnAction(e -> select("NOTIFICATIONS"));
+        return bell;
+    }
+
+    /** Re-reads the unread count (called by Refresh / Live re-renders). */
+    private void refreshBell() {
+        if (topBell != null) {
+            styleBell(topBell, NotificationDao.unreadCount("PARTNER", AppSession.getEmail()));
+        }
+    }
+
+    private static void styleBell(Button bell, int unread) {
+        bell.setText(unread > 0 ? "🔔 " + unread : "🔔");
         bell.setStyle(
                 "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#21262d") + ";" +
                 "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
@@ -110,8 +129,6 @@ public class PartnerMainLayout implements Runnable {
                 "-fx-background-radius: 10px;" +
                 "-fx-border-radius: 10px;" +
                 "-fx-cursor: hand;");
-        bell.setOnAction(e -> showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications"));
-        return bell;
     }
 
     private ScrollPane buildSidebar() {
@@ -132,16 +149,17 @@ public class PartnerMainLayout implements Runnable {
         Label tagline = PremiumUI.small("SportSync workspace");
         VBox.setMargin(tagline, new Insets(0, 0, 14, 8));
 
-        btnDashboard = navButton("🎮", "Dashboard", () -> showPage(overviewPage(), btnDashboard, "Dashboard"));
-        btnVenues = navButton("📍", "Venue Manager", () -> showPage(new PartnerVenuesView(), btnVenues, "Venue Manager"));
-        btnBookings = navButton("📥", "Incoming Bookings", () -> showPage(new PartnerBookingsView(), btnBookings, "Incoming Bookings"));
-        btnSlots = navButton("🕒", "Slots & Availability", () -> showPage(new PartnerSlotsView(), btnSlots, "Slots & Availability"));
-        btnPricing = navButton("💲", "Pricing Rules", () -> showPage(new PartnerPricingView(), btnPricing, "Pricing Rules"));
-        btnRevenue = navButton("💼", "Revenue & Payouts", () -> showPage(new PartnerRevenueView(), btnRevenue, "Revenue & Payouts"));
+        btnDashboard = navButton("🎮", "Dashboard", () -> select("DASHBOARD"));
+        btnVenues = navButton("📍", "Venue Manager", () -> select("VENUES"));
+        btnBookings = navButton("📥", "Incoming Bookings", () -> select("BOOKINGS"));
+        btnSlots = navButton("🕒", "Slots & Availability", () -> select("SLOTS"));
+        btnPricing = navButton("💲", "Pricing Rules", () -> select("PRICING"));
+        btnRevenue = navButton("💼", "Revenue & Payouts", () -> select("REVENUE"));
         btnOnboarding = navButton("➕", "Venue Onboarding", () -> new PartnerOnboardingView().run());
-        btnHelp = navButton("🎧", "Help & Support", () -> showPage(new HelpSupportView("PARTNER"), btnHelp, "Help & Support"));
-        btnTournaments = navButton("🏆", "Organize Tournament", () -> showPage(new TournamentOrganizerView("PARTNER"), btnTournaments, "Organize Tournament"));
-        btnNotifications = navButton("🔔", "Notifications", () -> showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications"));
+        btnMyApplication = navButton("🗂", "My Application (KYC)", () -> select("MYAPPLICATION"));
+        btnHelp = navButton("🎧", "Help & Support", () -> select("HELP"));
+        btnTournaments = navButton("🏆", "Organize Tournament", () -> select("TOURNAMENTS"));
+        btnNotifications = navButton("🔔", "Notifications", () -> select("NOTIFICATIONS"));
 
         Region gap = new Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
@@ -174,7 +192,7 @@ public class PartnerMainLayout implements Runnable {
 
         sidebar.getChildren().addAll(
                 brand, tagline,
-                btnDashboard, btnVenues, btnBookings, btnSlots, btnPricing, btnRevenue, btnOnboarding, btnHelp, btnTournaments, btnNotifications,
+                btnDashboard, btnVenues, btnBookings, btnSlots, btnPricing, btnRevenue, btnOnboarding, btnMyApplication, btnHelp, btnTournaments, btnNotifications,
                 gap, sessionCard, back, logoutSide
         );
 
@@ -209,6 +227,9 @@ public class PartnerMainLayout implements Runnable {
                 "-fx-cursor: hand;"
         );
         button.setOnAction(e -> {
+            if (liveRefresh != null) {
+                liveRefresh.stop();
+            }
             AppSession.logout();
             new HomeView().run();
         });
@@ -242,13 +263,22 @@ public class PartnerMainLayout implements Runnable {
         return button;
     }
 
+    /** Re-runs the current page's factory so it is rebuilt from fresh data (Refresh / Live). */
+    private void rerenderCurrentPage() {
+        refreshBell();
+        select(currentPage);
+    }
+
     private void select(String page) {
+        currentPage = (page == null || page.trim().isEmpty()) ? "DASHBOARD" : page.trim().toUpperCase();
         if ("NOTIFICATIONS".equals(page)) {
-            showPage(new ConsoleNotificationsView("PARTNER"), btnNotifications, "Notifications");
+            showPage(new ConsoleNotificationsView("PARTNER", this::refreshBell), btnNotifications, "Notifications");
         } else if ("TOURNAMENTS".equals(page)) {
             showPage(new TournamentOrganizerView("PARTNER"), btnTournaments, "Organize Tournament");
         } else if ("HELP".equals(page)) {
             showPage(new HelpSupportView("PARTNER"), btnHelp, "Help & Support");
+        } else if ("MYAPPLICATION".equals(page) || "KYC".equals(page)) {
+            showPage(new PartnerProfileView(), btnMyApplication, "My Application");
         } else if ("VENUES".equals(page)) {
             showPage(new PartnerVenuesView(), btnVenues, "Venue Manager");
         } else if ("BOOKINGS".equals(page)) {
@@ -265,6 +295,13 @@ public class PartnerMainLayout implements Runnable {
     }
 
     private void showPage(Node page, Button active, String title) {
+        // Same page being rebuilt (Refresh / Live)? Keep the reader's scroll position.
+        double keepV = -1;
+        if (title != null && title.equals(sectionTitle.getText())
+                && !pageHolder.getChildren().isEmpty()
+                && pageHolder.getChildren().get(0) instanceof ScrollPane) {
+            keepV = ((ScrollPane) pageHolder.getChildren().get(0)).getVvalue();
+        }
         sectionTitle.setText(title);
 
         ScrollPane scroll = PremiumUI.scroll(page);
@@ -272,6 +309,12 @@ public class PartnerMainLayout implements Runnable {
 
         pageHolder.getChildren().setAll(scroll);
         markActive(active);
+
+        if (keepV > 0) {
+            final double v = keepV;
+            scroll.setVvalue(v);
+            javafx.application.Platform.runLater(() -> scroll.setVvalue(v));
+        }
     }
 
     private void markActive(Button active) {
@@ -317,12 +360,14 @@ public class PartnerMainLayout implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(760);
+        left.setPrefWidth(760); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(requestsCard(), portfolioCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(380);
+        right.setPrefWidth(380); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(revenueSnapshotCard(), growthCard(), alertsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         content.getChildren().add(body);
@@ -369,7 +414,8 @@ public class PartnerMainLayout implements Runnable {
         int paid = 0;
         for (BookingModel b : bookings) {
             String ps = b.getPaymentStatus();
-            boolean isPaid = ps == null || !ps.toLowerCase().contains("unpaid");
+            boolean cancelled = b.getStatus() != null && b.getStatus().toUpperCase().contains("CANCEL");
+            boolean isPaid = !cancelled && (ps == null || !ps.toLowerCase().contains("unpaid"));
             revenue += isPaid ? b.getAmount() : 0;
             if (isPaid) {
                 paid++;
@@ -531,7 +577,7 @@ public class PartnerMainLayout implements Runnable {
         card.getChildren().add(alertRow(
                 PartnerStats.pendingCount() + " booking(s) awaiting payment", "#d29922"));
         card.getChildren().add(alertRow(
-                PartnerStats.openSlotCount() + " slot(s) published for players", "#3fb950"));
+                PartnerStats.mySlots().size() + " slot(s) published for players, " + PartnerStats.openSlotCount() + " still open", "#3fb950"));
         card.getChildren().add(alertRow(
                 "Revenue collected ₹" + PartnerStats.revenue(), "#58a6ff"));
 

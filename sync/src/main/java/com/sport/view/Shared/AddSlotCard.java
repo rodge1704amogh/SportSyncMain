@@ -129,28 +129,44 @@ public class AddSlotCard {
 
             String date = picked.format(DATE_FMT);
 
-            // Block duplicate / already-booked hours so a slot can never be
-            // double-offered (a published+booked hour stays locked).
-            String conflict = SlotController.slotConflict(providerType, providerName, date, time);
-            if (conflict != null) {
-                message.setText("⚠ " + conflict);
+            // The controller is the single guard (duplicate hour, already-booked hour,
+            // past start time) and publishes + broadcasts under one lock, so a slot can
+            // never be double-offered whichever screen asks.
+            SlotController.PublishResult result = SlotController.publish(providerType, providerName, date, time, duration, sport);
+            if (!result.ok()) {
+                message.setText("\u26a0 " + result.error);
                 message.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
                 return;
             }
 
-            SlotController.addSlot(providerType, providerName, date, time, duration, sport);
-
-            message.setText("Slot published for " + date + " - all players notified.");
+            String notice = "Slot published for " + date + " at " + time + " - "
+                    + result.playersNotified + (result.playersNotified == 1 ? " player" : " players") + " notified in-app"
+                    + (result.emailQueued ? " and by e-mail." : " (e-mail off - see status below).");
+            message.setText(notice);
             message.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
 
             datePicker.setValue(LocalDate.now());
             sportField.clear();
             refreshTimeState.run();
 
+            // The console re-renders itself after a publish (so lists/counters update). Keep the
+            // confirmation visible on the rebuilt card instead of losing it with the old page.
+            rememberNotice(providerType, providerName, notice);
             if (onAdded != null) {
                 onAdded.run();
             }
         });
+        String earlier = consumeNotice(providerType, providerName);
+        if (earlier != null) {
+            message.setText(earlier);
+            message.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+        }
+
+        // Live delivery status: who gets told, and whether e-mail is actually wired up on this machine.
+        Label delivery = PremiumUI.small(deliveryLine());
+        delivery.setWrapText(true);
+        delivery.setId("slot-delivery-status");
+        delivery.setStyle("-fx-text-fill: " + (SlotController.emailBroadcastEnabled() ? "#3fb950" : "#d29922") + "; -fx-font-size: 11px;");
 
         card.getChildren().addAll(
                 title,
@@ -160,9 +176,45 @@ public class AddSlotCard {
                 PremiumUI.small("Duration"), durationBox,
                 PremiumUI.small("Sport"), sportField,
                 add,
-                message
+                message,
+                delivery
         );
         return card;
+    }
+
+    /* ---- last publish confirmation survives the console's own re-render (per provider, short-lived) ---- */
+    private static final java.util.Map<String, String[]> NOTICES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long NOTICE_TTL_MS = 20_000L;
+
+    private static String noticeKey(String providerType, String providerName) {
+        return (providerType == null ? "" : providerType.toUpperCase()) + "|" + (providerName == null ? "" : providerName.trim().toLowerCase());
+    }
+
+    static void rememberNotice(String providerType, String providerName, String text) {
+        NOTICES.put(noticeKey(providerType, providerName), new String[]{text, String.valueOf(System.currentTimeMillis())});
+    }
+
+    /** The last confirmation for this provider while it is still fresh (the console may rebuild the card several times). */
+    static String consumeNotice(String providerType, String providerName) {
+        String key = noticeKey(providerType, providerName);
+        String[] n = NOTICES.get(key);
+        if (n == null) {
+            return null;
+        }
+        long at = Long.parseLong(n[1]);
+        if (System.currentTimeMillis() - at > NOTICE_TTL_MS) {
+            NOTICES.remove(key);
+            return null;
+        }
+        return n[0];
+    }
+
+    /** "Every publish notifies N players in-app" + e-mail on/off with the reason, read live from the config. */
+    public static String deliveryLine() {
+        int players = SlotController.playerAudienceSize();
+        String base = "Each publish notifies " + players + (players == 1 ? " player" : " players")
+                + " in-app (one booking per hour, duplicates refused). ";
+        return base + com.sport.dao.EmailDao.EmailApiClient.status();
     }
 
     /** Disables start times that have already elapsed when today is selected. */

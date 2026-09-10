@@ -41,7 +41,7 @@ public class Navbar {
         );
 
         Label logo = new Label("◉ SportSync");
-        logo.setMinWidth(120);
+        logo.setMinWidth(Region.USE_PREF_SIZE);
         logo.setFont(Font.font("Segoe UI", FontWeight.BOLD, 20));
         logo.setStyle("-fx-text-fill: #58a6ff; -fx-cursor: hand;");
         logo.setOnMouseClicked(e -> new HomeView().run());
@@ -55,6 +55,7 @@ public class Navbar {
             TextField search = PremiumUI.searchField("Search venues, sports, coaches...");
             search.setPrefWidth(330);
             search.setMaxWidth(370);
+            search.setMinWidth(140); // the search box shrinks first on narrow windows - buttons never truncate
             search.setOnAction(e -> AuthGuard.requirePlayer(() -> new ExploreView(search.getText()).run()));
             navbar.getChildren().add(search);
         }
@@ -87,6 +88,7 @@ public class Navbar {
             String role = AppSession.getRole();
 
             if ("PLAYER".equalsIgnoreCase(role)) {
+                navbar.getChildren().add(playerLiveControls());
                 navbar.getChildren().add(bellButton());
 
                 Button bookings = quickButton("📋 Bookings", PLAYER_ACCENT);
@@ -107,6 +109,8 @@ public class Navbar {
             }
 
             Button profile = compactButton(AppSession.getRole() + " • " + AppSession.getDisplayName());
+            profile.setMinWidth(90);
+            profile.setMaxWidth(230); // the only navbar button allowed to ellipsise on narrow windows
             profile.setOnAction(e -> openCurrentRoleDashboard());
 
             Button logout = logoutButton();
@@ -133,10 +137,111 @@ public class Navbar {
         return navbar;
     }
 
+    /** The bell of the navbar currently on screen (so the notification centre can update its badge). */
+    private static Button currentBell;
+    private static javafx.animation.Timeline bellPoller;
+
     private static Button bellButton() {
         Button notifications = iconButton("🔔");
+        notifications.setMnemonicParsing(false);
+        notifications.setTooltip(new javafx.scene.control.Tooltip("Notifications"));
         notifications.setOnAction(e -> AuthGuard.requirePlayer(() -> new NotificationCenterView().run()));
+        currentBell = notifications;
+        styleBell(notifications, AppSession.isPlayerLoggedIn() ? unreadForPlayer() : 0);
+
+        // Keep the badge live while the page is on screen (new offers / cancellations / slots).
+        if (AppSession.isPlayerLoggedIn()) {
+            if (bellPoller != null) {
+                bellPoller.stop();
+            }
+            int seconds = Math.max(1, Integer.getInteger("sportsync.live.seconds",
+                    com.sport.view.Shared.LiveRefresh.DEFAULT_INTERVAL_SECONDS));
+            bellPoller = new javafx.animation.Timeline(new javafx.animation.KeyFrame(
+                    javafx.util.Duration.seconds(seconds), ev -> {
+                        if (notifications.getScene() == null || !AppSession.isPlayerLoggedIn()) {
+                            if (bellPoller != null) {
+                                bellPoller.stop();
+                            }
+                            return;
+                        }
+                        refreshBell();
+                    }));
+            bellPoller.setCycleCount(javafx.animation.Animation.INDEFINITE);
+            bellPoller.play();
+        }
         return notifications;
+    }
+
+    private static int unreadForPlayer() {
+        try {
+            return com.sport.dao.NotificationDao.NotificationDao.unreadCount("PLAYER", AppSession.getEmail());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Re-reads the unread count into the bell badge (called after mark-read / dismiss / new data). */
+    public static void refreshBell() {
+        Button bell = currentBell;
+        if (bell == null || !AppSession.isPlayerLoggedIn()) {
+            return;
+        }
+        int unread = unreadForPlayer();
+        if (javafx.application.Platform.isFxApplicationThread()) {
+            styleBell(bell, unread);
+        } else {
+            javafx.application.Platform.runLater(() -> styleBell(bell, unread));
+        }
+    }
+
+    private static void styleBell(Button bell, int unread) {
+        bell.setText(unread > 0 ? "🔔 " + unread : "🔔");
+        bell.setStyle(
+                "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#111827") + ";" +
+                "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
+                "-fx-border-color: " + (unread > 0 ? "#f39c12" : "#30363d") + ";" +
+                "-fx-font-size: 14px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 8 13;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-cursor: hand;"
+        );
+    }
+
+    /**
+     * Player-side "Refresh" + "Live" - the same control the coach/partner consoles
+     * have. Refresh re-runs the page that is currently on screen; Live re-runs it
+     * automatically whenever the platform data changes (bookings, slots, waitlists,
+     * notifications, tournaments...).
+     */
+    private static HBox playerLiveControls() {
+        if (!com.sport.view.Shared.PageRegistry.isPending()) {
+            return new HBox(); // this page cannot be rebuilt safely (e.g. secure checkout) - no controls
+        }
+        boolean liveSafe = com.sport.view.Shared.PageRegistry.isPendingLiveSafe();
+        com.sport.view.Shared.LiveRefresh live = new com.sport.view.Shared.LiveRefresh(
+                () -> com.sport.view.Shared.PageRegistry.rerunCurrent()).compact();
+        live.getRefreshButton().setTooltip(new javafx.scene.control.Tooltip("Refresh - reload this page from the latest data"));
+        if (liveSafe) {
+            live.setLive(com.sport.view.Shared.PageRegistry.isLiveWanted());
+            live.getLiveToggle().selectedProperty().addListener((obs, was, on) ->
+                    com.sport.view.Shared.PageRegistry.setLiveWanted(on));
+        } else {
+            // Forms: Refresh stays available, Live is paused so a half-filled form is never wiped.
+            live.getLiveToggle().setDisable(true);
+            live.getLiveToggle().setTooltip(new javafx.scene.control.Tooltip("Live updates pause on form pages"));
+            if (com.sport.view.Shared.PageRegistry.isLiveWanted()) {
+                live.showStatus("Live paused on this page", MUTED);
+            }
+        }
+        String recent = com.sport.view.Shared.PageRegistry.recentUpdateLabel(20_000L);
+        if (recent != null) {
+            live.showStatus(live.isLive() ? "Live \u2022 " + recent.toLowerCase() : recent, PremiumUI.GREEN);
+        }
+        HBox node = live.getNode();
+        node.setMinWidth(Region.USE_PREF_SIZE);
+        return node;
     }
 
     private static ContextMenu buildMenu() {
@@ -340,6 +445,8 @@ public class Navbar {
 
     private static Button compactButton(String text) {
         Button button = new Button(text);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setMnemonicParsing(false);
         button.setStyle(
                 "-fx-background-color: #111827;" +
                 "-fx-text-fill: #58a6ff;" +
@@ -356,6 +463,8 @@ public class Navbar {
 
     private static Button quickButton(String text, String color) {
         Button button = new Button(text);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setMnemonicParsing(false);
         button.setStyle(
                 "-fx-background-color: #111827;" +
                 "-fx-text-fill: " + color + ";" +
@@ -372,6 +481,8 @@ public class Navbar {
 
     private static Button iconButton(String text) {
         Button button = new Button(text);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setMnemonicParsing(false);
         button.setStyle(
                 "-fx-background-color: #111827;" +
                 "-fx-text-fill: #c9d1d9;" +
@@ -388,6 +499,8 @@ public class Navbar {
 
     private static Button hamburgerButton() {
         Button button = new Button("☰");
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setMnemonicParsing(false);
         button.setStyle(
                 "-fx-background-color: linear-gradient(to bottom right, #1f6feb, #8957e5);" +
                 "-fx-text-fill: white;" +
@@ -402,6 +515,8 @@ public class Navbar {
 
     private static Button logoutButton() {
         Button button = new Button("Logout");
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setMnemonicParsing(false);
         button.setStyle(
                 "-fx-background-color: #6e7681;" +
                 "-fx-text-fill: white;" +
@@ -416,6 +531,8 @@ public class Navbar {
 
     private static Button roleButton(String text, String color) {
         Button button = new Button(text);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setMnemonicParsing(false);
         button.setStyle(
                 "-fx-background-color: " + color + ";" +
                 "-fx-text-fill: white;" +

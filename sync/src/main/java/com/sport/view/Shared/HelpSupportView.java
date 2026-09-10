@@ -80,12 +80,14 @@ public class HelpSupportView extends VBox implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(formCard(), ticketsBox);
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(faqCard(), contactCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -203,6 +205,7 @@ public class HelpSupportView extends VBox implements Runnable {
                         refreshTicketsAsync();
 
                         Alert done = new Alert(Alert.AlertType.INFORMATION);
+                        AppTheme.own(done);
                         done.setTitle("Support Request Submitted");
                         done.setHeaderText("Ticket " + ticket.getTicketId() + " created");
                         done.setContentText("Category: " + ticket.getCategory() + "\nStatus: OPEN\n\nTrack it below — the admin team will resolve it soon.");

@@ -10,7 +10,6 @@ import com.sport.view.Shared.PlayerNavigation;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
@@ -23,6 +22,7 @@ import javafx.scene.text.FontWeight;
 public class CoachProfileView implements Runnable {
 
     private static final String ACCENT = "#a371f7";
+    private com.sport.controller.ListingController.ListingProfile.Coach profile;
 
     private int coachId = 1;
 
@@ -39,10 +39,12 @@ public class CoachProfileView implements Runnable {
             return;
         }
 
-        final CoachModel coach = CoachController.getCoachById(coachId) != null
-                ? CoachController.getCoachById(coachId)
-                : new CoachModel(1, "Abhishek Kulkarni", "Badminton", "Pune", 4.8,
-                "Passionate badminton coach.", 700, "abhishek@coach.com", "password123");
+        final CoachModel coach = CoachController.getCoachById(coachId);
+        if (coach == null) {
+            new CoachesView().run(); // coach no longer listed - back to the marketplace
+            return;
+        }
+        this.profile = com.sport.controller.ListingController.ListingProfile.coach(coachId);
 
         VBox page = new VBox(24);
         page.setPadding(new Insets(28, 40, 40, 40));
@@ -55,22 +57,25 @@ public class CoachProfileView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(aboutCard(coach), skillsCard(coach), availabilityCard(coach));
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(priceCard(coach), policiesCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new CoachProfileView(coachId).run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - " + coach.getName());
     }
 
@@ -104,17 +109,34 @@ public class CoachProfileView implements Runnable {
 
         VBox meta = new VBox(8);
         HBox badges = new HBox(9);
-        badges.getChildren().addAll(
-                PremiumUI.badge(coach.getSport().toUpperCase() + " COACH", ACCENT),
-                PremiumUI.badge("KYC VERIFIED", PremiumUI.GREEN),
-                PremiumUI.badge("⭐ " + coach.getRating() + " RATED", PremiumUI.GOLD)
-        );
+        String sportText = profile != null && profile.has(profile.sport) ? profile.sport : (coach.getSport() == null ? "" : coach.getSport());
+        badges.getChildren().add(PremiumUI.badge((sportText.isEmpty() ? "COACH" : sportText.toUpperCase() + " COACH"), ACCENT));
+        if (profile == null || profile.verified) {
+            badges.getChildren().add(PremiumUI.badge("KYC VERIFIED", PremiumUI.GREEN));
+        }
+        if (profile != null && profile.has(profile.level)) {
+            badges.getChildren().add(PremiumUI.badge(profile.level.toUpperCase(), PremiumUI.BLUE));
+        }
+        badges.getChildren().add(coach.getRating() > 0
+                ? PremiumUI.badge("⭐ " + coach.getRating() + " RATED", PremiumUI.GOLD)
+                : PremiumUI.badge("NEW COACH", PremiumUI.MUTED));
 
-        meta.getChildren().addAll(
-                badges,
-                PremiumUI.title(coach.getName(), 34),
-                PremiumUI.subtitle("Head coach • " + coach.getLocation() + ", Pune • 1-on-1 & batch sessions")
-        );
+        java.util.List<String> bits = new java.util.ArrayList<>();
+        if (profile != null && profile.has(profile.experience)) {
+            bits.add(profile.experience + " experience");
+        }
+        String where = profile != null && profile.has(profile.location) ? profile.location : coach.getLocation();
+        if (where != null && !where.trim().isEmpty()) {
+            bits.add("📍 " + where.trim());
+        }
+        if (profile != null && profile.sessionsCoached > 0) {
+            bits.add(profile.sessionsCoached + " session" + (profile.sessionsCoached == 1 ? "" : "s") + " booked on SportSync");
+        }
+        bits.add("1-on-1 sessions");
+        Label sub = PremiumUI.subtitle(String.join(" • ", bits));
+        sub.setWrapText(true);
+
+        meta.getChildren().addAll(badges, PremiumUI.title(coach.getName(), 34), sub);
 
         top.getChildren().addAll(avatar, meta);
         hero.getChildren().add(top);
@@ -124,20 +146,48 @@ public class CoachProfileView implements Runnable {
     private VBox aboutCard(CoachModel coach) {
         VBox card = PremiumUI.card();
 
-        card.getChildren().addAll(
-                PremiumUI.title("About the coaching curriculum", 20),
-                PremiumUI.subtitle(coach.getBio() == null || coach.getBio().isBlank()
-                        ? "Specialized in technique development, video analysis and match strategy for competitive and amateur athletes."
-                        : coach.getBio())
-        );
+        String bio = coach.getBio() == null ? "" : coach.getBio().trim();
+        Label about = PremiumUI.subtitle(bio.isEmpty() ? "This coach hasn't written a bio yet." : bio);
+        about.setWrapText(true);
+        card.getChildren().addAll(PremiumUI.title("About the coach", 20), about);
 
+        // Verified facts from the KYC application - shown only when provided.
+        if (profile != null) {
+            javafx.scene.layout.GridPane facts = new javafx.scene.layout.GridPane();
+            facts.setHgap(18);
+            facts.setVgap(6);
+            int row = 0;
+            row = factRow(facts, row, "Coaching level", profile.level);
+            row = factRow(facts, row, "Experience", profile.experience);
+            row = factRow(facts, row, "Certification", profile.certificate);
+            row = factRow(facts, row, "Certificates on file", profile.certificateImages > 0 ? profile.certificateImages + " document(s) verified by admin" : null);
+            row = factRow(facts, row, "Verified since", profile.verifiedOn);
+            row = factRow(facts, row, "Contact", profile.phone);
+            if (row > 0) {
+                card.getChildren().add(facts);
+            }
+        }
         return card;
+    }
+
+    private int factRow(javafx.scene.layout.GridPane grid, int row, String key, String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return row;
+        }
+        Label k = PremiumUI.small(key);
+        k.setMinWidth(Label.USE_PREF_SIZE);
+        Label v = PremiumUI.title(value.trim(), 13);
+        v.setWrapText(true);
+        grid.add(k, 0, row);
+        grid.add(v, 1, row);
+        return row + 1;
     }
 
     private VBox skillsCard(CoachModel coach) {
         VBox card = PremiumUI.card();
 
-        card.getChildren().add(PremiumUI.title("Skills covered", 20));
+        card.getChildren().add(PremiumUI.title("Typical focus areas for " + (coach.getSport() == null ? "this sport" : coach.getSport()), 20));
+        card.getChildren().add(PremiumUI.small("Suggested by sport - confirm the exact session plan with the coach."));
 
         FlowPane chips = new FlowPane(8, 8);
         for (String skill : skillsFor(coach.getSport())) {
@@ -188,8 +238,7 @@ public class CoachProfileView implements Runnable {
             header = PremiumUI.sectionHeader("Availability", null, null);
         } else {
             header = PremiumUI.sectionHeader("Published hours (" + slots.size() + ")", "Book a slot →",
-                    () -> new CoachSessionBookingView(coach.getId(), coach.getName(), coach.getSport(),
-                            coach.getRating(), coach.getPricePerSession()).run());
+                    () -> new CoachSessionBookingView(coach.getId()).run());
         }
         card.getChildren().add(header);
 
@@ -243,8 +292,7 @@ public class CoachProfileView implements Runnable {
     private void openBookingFromCard() {
         CoachModel coach = CoachController.getCoachById(coachId);
         if (coach != null) {
-            new CoachSessionBookingView(coach.getId(), coach.getName(), coach.getSport(),
-                    coach.getRating(), coach.getPricePerSession()).run();
+            new CoachSessionBookingView(coach.getId()).run();
         }
     }
 
@@ -269,31 +317,23 @@ public class CoachProfileView implements Runnable {
 
         Label title = PremiumUI.title("Pricing", 20);
 
-        Label perSession = PremiumUI.title("₹" + coach.getPricePerSession(), 32);
-        perSession.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+        boolean hasFee = coach.getPricePerSession() > 0;
+        Label perSession = PremiumUI.title(hasFee ? "₹" + coach.getPricePerSession() : "Fee not set", hasFee ? 32 : 22);
+        perSession.setStyle("-fx-text-fill: " + (hasFee ? PremiumUI.GREEN : PremiumUI.MUTED) + ";");
 
-        int pack = (int) (Math.round(coach.getPricePerSession() * 4.5 / 10.0) * 10);
-        int save = coach.getPricePerSession() * 5 - pack;
-
-        Label packLabel = PremiumUI.title("₹" + pack, 20);
-        Label packNote = PremiumUI.small("5-session pack • save ₹" + save);
+        Label packLabel = PremiumUI.small(hasFee ? "per 1-on-1 session, as set by the coach" : "The coach hasn't set a session fee in their KYC form yet.");
+        packLabel.setWrapText(true);
+        Label packNote = PremiumUI.small(hasFee ? "Billed per session • pay securely at checkout" : "Booking opens once a fee is set.");
 
         boolean hasSlots = com.sport.controller.SlotController.SlotController.coachHasAnySlots(coach.getName());
 
-        Button book = PremiumUI.primaryButton(hasSlots
-                ? "Book 1-on-1 Session • ₹" + coach.getPricePerSession()
-                : "No slots available");
+        Button book = PremiumUI.primaryButton(!hasFee ? "Fee not set"
+                : hasSlots ? "Book 1-on-1 Session • ₹" + coach.getPricePerSession() : "No slots available");
         book.setMaxWidth(Double.MAX_VALUE);
-        if (!hasSlots) {
+        if (!hasSlots || !hasFee) {
             book.setDisable(true);
         }
-        book.setOnAction(e -> new CoachSessionBookingView(
-                coach.getId(),
-                coach.getName(),
-                coach.getSport(),
-                coach.getRating(),
-                coach.getPricePerSession()
-        ).run());
+        book.setOnAction(e -> new CoachSessionBookingView(coach.getId()).run());
 
         Label slotNote;
         if (hasSlots) {

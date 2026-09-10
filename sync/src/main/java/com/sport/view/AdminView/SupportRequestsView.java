@@ -108,7 +108,7 @@ public class SupportRequestsView extends BorderPane {
     }
 
     private void loadTickets() {
-        ArrayList<SupportModel> tickets = SupportController.getAllTickets();
+        ArrayList<SupportModel> tickets = com.sport.util.Recency.newestFirst(SupportController.getAllTickets(), SupportModel::getCreatedAt);
 
         int open = 0;
         int resolved = 0;

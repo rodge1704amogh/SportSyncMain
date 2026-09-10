@@ -18,7 +18,6 @@ import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.*;
@@ -47,15 +46,17 @@ public class PlayerDashboardView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(
                 upcomingBookingsSection(),
+                com.sport.view.Shared.MyWaitlistsCard.build(AppSession.getEmail(),
+                        () -> new BookingsView().run()),   // claimed offer -> show the new booking
                 recommendedVenuesSection(),
                 activityTimelineSection()
         );
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(
                 profileCard(),
                 quickActionsSection(),
@@ -63,15 +64,18 @@ public class PlayerDashboardView implements Runnable {
                 notificationsCard()
         );
 
+        PremiumUI.twoColumn(body, left, right);
+
         body.getChildren().addAll(left, right);
         content.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new PlayerDashboardView().run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private HBox topActions() {
@@ -174,6 +178,9 @@ public class PlayerDashboardView implements Runnable {
         int paidAmount = 0;
 
         for (BookingModel booking : bookings) {
+            if (booking.getStatus() != null && booking.getStatus().toUpperCase().contains("CANCEL")) {
+                continue; // refunded
+            }
             if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
                 paidAmount += booking.getAmount();
             }
@@ -240,8 +247,12 @@ public class PlayerDashboardView implements Runnable {
             }
             java.util.List<String> photos = com.sport.controller.VenueController.VenueController.photosFor(v);
             String photo = photos.isEmpty() ? null : photos.get(0);
-            String price = v.getPrice() > 0 ? ("₹" + v.getPrice() + "/hr") : "New";
-            String area = (v.getArea() == null || v.getArea().trim().isEmpty()) ? "Pune" : v.getArea();
+            String price = v.getPrice() > 0 ? ("₹" + v.getPrice() + "/hr") : "Price on request";
+            // Location exactly as given in the partner's application; blank stays blank (no assumed city).
+            com.sport.controller.ListingController.ListingProfile.Venue profile =
+                    com.sport.controller.ListingController.ListingProfile.venue(v.getId());
+            String area = profile != null ? profile.locationLabel()
+                    : (v.getArea() == null ? "" : v.getArea().trim());
             venues.getChildren().add(
                     recommendedVenueCard(v.getId(), v.getName(), v.getSport(), price, area,
                             photo, com.sport.view.Shared.VenueImages.pathForSport(v.getSport())));
@@ -425,15 +436,38 @@ public class PlayerDashboardView implements Runnable {
         }
 
         int shown = 0;
+        int unread = 0;
+        String me = AppSession.getEmail();
+        for (com.sport.model.NotificationModel.NotificationModel n : notes) {
+            if (!n.isReadFor(me)) {
+                unread++;
+            }
+        }
+        if (unread > 0) {
+            title.setText("Alerts & Reminders  \u2022  " + unread + " new");
+        }
         for (com.sport.model.NotificationModel.NotificationModel n : notes) {
             if (shown >= 3) {
                 break;
             }
             String head = n.getType() == null || n.getType().isBlank() ? "Update" : n.getType();
             String body = n.getMessage() == null ? "" : n.getMessage();
-            String when = n.getTimeLabel() == null ? "" : n.getTimeLabel();
+            String when = com.sport.util.Recency.ago(n.getCreatedAt());
+            if (when.isEmpty()) {
+                when = n.getTimeLabel() == null ? "" : n.getTimeLabel();
+            }
             String color = n.getColor() == null ? PremiumUI.BLUE : n.getColor();
-            card.getChildren().add(alertRow(head + (when.isBlank() ? "" : "  •  " + when), body, color));
+            VBox row = alertRow(head + (when.isBlank() ? "" : "  \u2022  " + when), body, color);
+            if (!n.isReadFor(me)) {
+                row.setStyle(row.getStyle() + " -fx-border-color: " + color + ";");
+            }
+            String actionLabel = com.sport.view.Shared.NotificationActions.label(n);
+            if (actionLabel != null) {
+                Button go = PremiumUI.ghostButton(actionLabel + " \u2192");
+                go.setOnAction(e -> com.sport.view.Shared.NotificationActions.open(n));
+                row.getChildren().add(go);
+            }
+            card.getChildren().add(row);
             shown++;
         }
 
@@ -443,7 +477,7 @@ public class PlayerDashboardView implements Runnable {
             card.getChildren().add(empty);
         }
 
-        Button open = PremiumUI.ghostButton("Open Notification Center");
+        Button open = PremiumUI.ghostButton(unread > 0 ? "Open Notification Center (" + unread + " unread)" : "Open Notification Center");
         open.setMaxWidth(Double.MAX_VALUE);
         open.setOnAction(e -> new NotificationCenterView().run());
 
@@ -520,7 +554,9 @@ public class PlayerDashboardView implements Runnable {
         StackPane image = venueImage(photoData, fallbackPath, sport);
         Label venueName = PremiumUI.title(name, 16);
         venueName.setWrapText(true);
-        Label meta = PremiumUI.small((sport == null ? "Venue" : sport) + " • " + (area == null ? "Pune" : area));
+        Label meta = PremiumUI.small((sport == null || sport.isEmpty() ? "Venue" : sport)
+                + (area == null || area.isEmpty() ? "" : " • " + area));
+        meta.setWrapText(true);
 
         HBox bottom = new HBox(8);
         bottom.setAlignment(Pos.CENTER_LEFT);

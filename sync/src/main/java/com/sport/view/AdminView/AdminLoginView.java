@@ -10,9 +10,9 @@ import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
 import com.sport.view.PlayerView.PlayerLoginView;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PasswordFieldBox;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
@@ -65,7 +65,7 @@ public class AdminLoginView implements Runnable {
         subtitle.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
 
         TextField txtUser = input("Username", "admin@sportsync.com");
-        PasswordField txtPass = password("Password", "password123");
+        PasswordFieldBox txtPass = password("Password", "password123");
         Label msg = new Label();
         msg.setWrapText(true);
 
@@ -105,10 +105,8 @@ public class AdminLoginView implements Runnable {
 
                 VBox wrap = new VBox(strip, console);
                 VBox.setVgrow(console, Priority.ALWAYS);
-                Scene adminScene = new Scene(wrap, 1280, 800);
                 // Pure-Java dark theming (DarkTable / inline styles) - no stylesheets.
-                Homepage.mystage.setScene(adminScene);
-                Homepage.mystage.setTitle("SportSync - Admin Console");
+                Homepage.show(wrap, "SportSync - Admin Console");
             } else {
                 showError(msg, "Invalid credentials. Try admin@sportsync.com / password123");
             }
@@ -155,7 +153,7 @@ public class AdminLoginView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox switchRoleBox() {
@@ -241,11 +239,10 @@ public class AdminLoginView implements Runnable {
         return field;
     }
 
-    private PasswordField password(String prompt, String value) {
-        PasswordField field = new PasswordField();
-        field.setText(value);
+    /** Password input with a Show / Hide eye toggle (shared component). */
+    private PasswordFieldBox password(String prompt, String value) {
+        PasswordFieldBox field = new PasswordFieldBox(value);
         field.setPromptText(prompt);
-        field.setStyle("-fx-background-color: #1c2333; -fx-text-fill: #c9d1d9; -fx-prompt-text-fill: #6e7681; -fx-border-color: #30363d; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 10 12;");
         return field;
     }
 
@@ -288,6 +285,7 @@ public class AdminLoginView implements Runnable {
 
     private void info(String title, String message) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        com.sport.view.Shared.AppTheme.own(alert);
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(message);

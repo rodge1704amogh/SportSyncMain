@@ -9,7 +9,6 @@ import com.sport.view.Shared.PlayerNavigation;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -62,7 +61,7 @@ public class CoachesView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
 
         VBox marketCard = PremiumUI.card();
         marketCard.getChildren().addAll(
@@ -76,18 +75,21 @@ public class CoachesView implements Runnable {
         left.getChildren().add(marketCard);
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(whyCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new CoachesView().run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Coach Marketplace");
 
         populateStats();
@@ -115,14 +117,14 @@ public class CoachesView implements Runnable {
         badges.getChildren().addAll(
                 PremiumUI.badge("COACH MARKETPLACE", ACCENT),
                 PremiumUI.badge("KYC-VERIFIED COACHES", PremiumUI.GREEN),
-                PremiumUI.badge("PUNE NETWORK", PremiumUI.GOLD)
+                PremiumUI.badge("ADMIN-APPROVED NETWORK", PremiumUI.GOLD)
         );
 
         hero.getChildren().addAll(
                 badges,
                 PremiumUI.title("Train with the best", 32),
                 PremiumUI.subtitle(
-                        "Browse verified coaching profiles across Pune — check ratings, pricing and specialty, then book a 1-on-1 session in a couple of taps."
+                        "Browse admin-verified coaching profiles — check level, experience, pricing and specialty, then book a 1-on-1 session in a couple of taps."
                 )
         );
         return hero;
@@ -260,8 +262,24 @@ public class CoachesView implements Runnable {
 
         VBox info = new VBox(5);
         Label name = PremiumUI.title(safe(coach.getName()), 17);
-        Label meta = PremiumUI.small(safe(coach.getSport()) + " Coach • " + safe(coach.getLocation()));
-        Label bio = PremiumUI.small(safe(coach.getBio()));
+        com.sport.controller.ListingController.ListingProfile.Coach profile =
+                com.sport.controller.ListingController.ListingProfile.coach(coach.getId());
+        java.util.List<String> bits = new java.util.ArrayList<>();
+        bits.add((safe(coach.getSport()).isEmpty() ? "Coach" : safe(coach.getSport()) + " Coach"));
+        String where = profile != null && profile.has(profile.location) ? profile.location : safe(coach.getLocation());
+        if (!where.isEmpty()) {
+            bits.add("📍 " + where);
+        }
+        if (profile != null && profile.has(profile.level)) {
+            bits.add(profile.level);
+        }
+        if (profile != null && profile.has(profile.experience)) {
+            bits.add(profile.experience + " exp");
+        }
+        Label meta = PremiumUI.small(String.join(" • ", bits));
+        meta.setWrapText(true);
+        String bioText = safe(coach.getBio());
+        Label bio = PremiumUI.small(bioText.isEmpty() ? "No bio provided yet." : bioText);
         bio.setWrapText(true);
         bio.setMaxWidth(430);
         info.getChildren().addAll(name, meta, bio);
@@ -269,10 +287,13 @@ public class CoachesView implements Runnable {
         VBox right = new VBox(8);
         right.setAlignment(Pos.CENTER_RIGHT);
 
-        Label price = PremiumUI.title("₹" + coach.getPricePerSession(), 18);
-        price.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
-        Label per = PremiumUI.small("per session");
-        Label rating = PremiumUI.badge("⭐ " + coach.getRating(), PremiumUI.GOLD);
+        boolean hasFee = coach.getPricePerSession() > 0;
+        Label price = PremiumUI.title(hasFee ? "₹" + coach.getPricePerSession() : "Fee not set", hasFee ? 18 : 14);
+        price.setStyle("-fx-text-fill: " + (hasFee ? PremiumUI.GREEN : PremiumUI.MUTED) + ";");
+        Label per = PremiumUI.small(hasFee ? "per session" : "ask the coach");
+        Label rating = coach.getRating() > 0
+                ? PremiumUI.badge("⭐ " + coach.getRating(), PremiumUI.GOLD)
+                : PremiumUI.badge("NEW", PremiumUI.MUTED);
 
         Button view = PremiumUI.ghostButton("View Profile →");
         view.setOnAction(e -> new CoachProfileView(coach.getId()).run());

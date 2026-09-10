@@ -30,12 +30,14 @@ public class PartnerVenuesView extends VBox implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(venuesCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(addVenueCard(), venueHealthCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -66,8 +68,10 @@ public class PartnerVenuesView extends VBox implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("VENUE MANAGER", "#d29922"),
-                PremiumUI.badge("3 VENUES • 9 SURFACES", PremiumUI.BLUE),
-                PremiumUI.badge("ALL LISTINGS LIVE", PremiumUI.GREEN)
+                PremiumUI.badge(PartnerStats.venueCount() + (PartnerStats.venueCount() == 1 ? " VENUE" : " VENUES")
+                        + " \u2022 " + PartnerStats.mySlots().size() + " PUBLISHED HOURS", PremiumUI.BLUE),
+                PremiumUI.badge(PartnerStats.venueCount() > 0 ? "ALL LISTINGS LIVE" : "NO LISTING YET",
+                        PartnerStats.venueCount() > 0 ? PremiumUI.GREEN : PremiumUI.GOLD)
         );
 
         Label title = PremiumUI.title("Your venues, studio-grade control", 32);

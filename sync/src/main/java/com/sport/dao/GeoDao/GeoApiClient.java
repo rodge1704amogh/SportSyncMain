@@ -22,22 +22,85 @@ public class GeoApiClient {
             {18.5362, 73.8939}
     };
 
+    /**
+     * Legacy entry point kept for callers that still pass a demo venue id.
+     * Prefer {@link #locate(String, String)}, which never falls back to a
+     * made-up position.
+     */
     public static double[] geocode(String area, int venueId) {
-        String key = area == null ? "" : area.trim();
-        if (GEO_CACHE.containsKey(key)) {
-            return GEO_CACHE.get(key);
+        double[] located = locate(area, null);
+        if (located != null) {
+            return located;
         }
+        return FALLBACK[venueId >= 1 && venueId <= 5 ? venueId - 1 : 0];
+    }
 
-        double[] result = httpGeocode(key + ", Pune, India");
-        if (result == null) {
-            result = httpGeocode("Pune, India");
+    /**
+     * Resolves the position of a venue from what its partner actually provided:
+     * <ol>
+     *   <li>coordinates embedded in the Google Maps link ({@code @18.55,73.77}, {@code q=18.55,73.77},
+     *       {@code !3d18.55!4d73.77}) - exact, no network needed;</li>
+     *   <li>the free-text address / area, geocoded (India-biased, then as-is);</li>
+     * </ol>
+     * Returns {@code null} when nothing could be resolved - callers must show
+     * "location not available" rather than a guessed point.
+     */
+    public static double[] locate(String query, String mapsLink) {
+        double[] fromLink = coordinatesFromLink(mapsLink);
+        if (fromLink != null) {
+            return fromLink;
         }
-        if (result == null) {
-            result = FALLBACK[venueId >= 1 && venueId <= 5 ? venueId - 1 : 0];
+        String key = query == null ? "" : query.trim();
+        if (key.isEmpty()) {
+            return null;
         }
-
-        GEO_CACHE.put(key, result);
+        synchronized (GEO_CACHE) {
+            if (GEO_CACHE.containsKey(key)) {
+                return GEO_CACHE.get(key);
+            }
+        }
+        double[] result = httpGeocode(key.toLowerCase(java.util.Locale.ROOT).contains("india") ? key : key + ", India");
+        if (result == null) {
+            result = httpGeocode(key);
+        }
+        if (result == null && key.contains(",")) {
+            // "Full address, Area" failed - try the coarser part alone.
+            result = httpGeocode(key.substring(key.lastIndexOf(',') + 1).trim() + ", India");
+        }
+        if (result != null) {
+            synchronized (GEO_CACHE) {
+                GEO_CACHE.put(key, result);
+            }
+        }
         return result;
+    }
+
+    /** Pulls lat/lon out of a Google Maps URL when present; null otherwise (short goo.gl links carry none). */
+    public static double[] coordinatesFromLink(String link) {
+        if (link == null || link.trim().isEmpty()) {
+            return null;
+        }
+        String s = link.trim();
+        java.util.regex.Pattern[] patterns = {
+                java.util.regex.Pattern.compile("@(-?\\d{1,2}\\.\\d+),(-?\\d{1,3}\\.\\d+)"),
+                java.util.regex.Pattern.compile("[?&](?:q|query|ll|center|destination)=(-?\\d{1,2}\\.\\d+)\\s*,\\s*(-?\\d{1,3}\\.\\d+)"),
+                java.util.regex.Pattern.compile("!3d(-?\\d{1,2}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)")
+        };
+        for (java.util.regex.Pattern p : patterns) {
+            java.util.regex.Matcher m = p.matcher(s);
+            if (m.find()) {
+                try {
+                    double lat = Double.parseDouble(m.group(1));
+                    double lon = Double.parseDouble(m.group(2));
+                    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                        return new double[]{lat, lon};
+                    }
+                } catch (NumberFormatException ignore) {
+                    // try next pattern
+                }
+            }
+        }
+        return null;
     }
 
     private static double[] httpGeocode(String query) {

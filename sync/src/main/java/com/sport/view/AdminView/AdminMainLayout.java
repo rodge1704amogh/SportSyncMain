@@ -17,13 +17,15 @@ import com.sport.model.TournamentModel.TournamentModel;
 import com.sport.model.VerificationModel.VerificationModel;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.HomeView;
+import com.sport.dao.NotificationDao.NotificationDao;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.ConsoleNotificationsView;
+import com.sport.view.Shared.LiveRefresh;
 import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -49,6 +51,11 @@ public class AdminMainLayout extends BorderPane implements Runnable {
     private Button btnAnalytics;
     private Button btnSupport;
     private Button btnVerify;
+    private Button btnTournaments;
+    private Button btnNotifications;
+    private Button topBell;
+    private LiveRefresh liveRefresh;
+    private String currentPage = "OVERVIEW";
 
     public AdminMainLayout() {
         this("OVERVIEW");
@@ -74,7 +81,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         if (!AuthGuard.requireAdminAccess()) {
             return;
         }
-        Homepage.mystage.setScene(new Scene(this, 1280, 800));
+        Homepage.show(this);
     }
 
     private HBox buildTopBar() {
@@ -90,13 +97,57 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         sectionTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 19));
         sectionTitle.setStyle("-fx-text-fill: #e6edf3;");
 
+        topBell = bellButton();
+        liveRefresh = new LiveRefresh(this::rerenderCurrentPage);
+        HBox.setMargin(liveRefresh.getNode(), new Insets(0, 0, 0, 18));
+
         bar.getChildren().addAll(
                 sectionTitle,
+                liveRefresh.getNode(),
                 PremiumUI.spacer(),
+                topBell,
                 PremiumUI.badge("ADMIN • " + AppSession.getDisplayName().toUpperCase(), ADMIN_ACCENT),
                 logoutButton()
         );
         return bar;
+    }
+
+    /** Bell with an unread count; opens the admin notification center. */
+    private Button bellButton() {
+        Button bell = new Button();
+        bell.setMnemonicParsing(false);
+        styleBell(bell, NotificationDao.unreadCount("ADMIN", AppSession.getEmail()));
+        bell.setOnAction(e -> select("NOTIFICATIONS"));
+        return bell;
+    }
+
+    /** Re-reads the unread count (called by Refresh / Live re-renders and by the feed). */
+    private void refreshBell() {
+        if (topBell != null) {
+            styleBell(topBell, NotificationDao.unreadCount("ADMIN", AppSession.getEmail()));
+        }
+    }
+
+    private static void styleBell(Button bell, int unread) {
+        bell.setText(unread > 0 ? "🔔 " + unread : "🔔");
+        bell.setStyle(
+                "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#21262d") + ";" +
+                "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
+                "-fx-border-color: " + (unread > 0 ? "#f39c12" : "#30363d") + ";" +
+                "-fx-font-family: 'Segoe UI';" +
+                "-fx-font-size: 13px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-padding: 8 14;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;" +
+                "-fx-cursor: hand;"
+        );
+    }
+
+    /** Re-runs the current page's factory so it is rebuilt from fresh data (Refresh / Live). */
+    private void rerenderCurrentPage() {
+        refreshBell();
+        select(currentPage);
     }
 
     private ScrollPane buildSidebar() {
@@ -117,13 +168,15 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         Label tagline = PremiumUI.small("Control room");
         VBox.setMargin(tagline, new Insets(0, 0, 14, 8));
 
-        btnOverview = navButton("🎮", "Overview", () -> showPage(overviewPage(), btnOverview, "Overview"));
-        btnUsers = navButton("👥", "Users & Roles", () -> showPage(new UsersAndRolesView(), btnUsers, "Users & Roles"));
-        btnListings = navButton("🏟", "Listings Approval", () -> showPage(new ListingsApprovalView(), btnListings, "Listings Approval"));
-        btnBookings = navButton("📅", "Bookings & Payments", () -> showPage(new BookingsAndPaymentsView(), btnBookings, "Bookings & Payments"));
-        btnAnalytics = navButton("📈", "Platform Analytics", () -> showPage(new PlatformAnalyticsView(), btnAnalytics, "Platform Analytics"));
-        btnSupport = navButton("🎧", "Support Requests", () -> showPage(new SupportRequestsView(), btnSupport, "Support Requests"));
-        btnVerify = navButton("🛡", "Verification Desk", () -> showPage(new VerificationDeskView(), btnVerify, "Verification Desk"));
+        btnOverview = navButton("🎮", "Overview", () -> select("OVERVIEW"));
+        btnUsers = navButton("👥", "Users & Roles", () -> select("USERS"));
+        btnListings = navButton("🏟", "Listings Approval", () -> select("LISTINGS"));
+        btnBookings = navButton("📅", "Bookings & Payments", () -> select("BOOKINGS"));
+        btnAnalytics = navButton("📈", "Platform Analytics", () -> select("ANALYTICS"));
+        btnSupport = navButton("🎧", "Support Requests", () -> select("SUPPORT"));
+        btnVerify = navButton("🛡", "Verification Desk", () -> select("VERIFY"));
+        btnTournaments = navButton("🏆", "Tournaments", () -> select("TOURNAMENTS"));
+        btnNotifications = navButton("🔔", "Notifications", () -> select("NOTIFICATIONS"));
 
         Region gap = new Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
@@ -156,7 +209,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
 
         sidebar.getChildren().addAll(
                 brand, tagline,
-                btnOverview, btnUsers, btnListings, btnBookings, btnAnalytics, btnSupport, btnVerify,
+                btnOverview, btnUsers, btnListings, btnBookings, btnAnalytics, btnSupport, btnVerify, btnTournaments, btnNotifications,
                 gap, sessionCard, back, logoutSide
         );
 
@@ -191,6 +244,9 @@ public class AdminMainLayout extends BorderPane implements Runnable {
                 "-fx-cursor: hand;"
         );
         button.setOnAction(e -> {
+            if (liveRefresh != null) {
+                liveRefresh.stop();
+            }
             AppSession.logout();
             new HomeView().run();
         });
@@ -225,7 +281,11 @@ public class AdminMainLayout extends BorderPane implements Runnable {
     }
 
     private void select(String page) {
-        if ("USERS".equals(page)) {
+        currentPage = (page == null || page.trim().isEmpty()) ? "OVERVIEW" : page.trim().toUpperCase();
+        page = currentPage;
+        if ("NOTIFICATIONS".equals(page)) {
+            showPage(new ConsoleNotificationsView("ADMIN", this::refreshBell), btnNotifications, "Notifications");
+        } else if ("USERS".equals(page)) {
             showPage(new UsersAndRolesView(), btnUsers, "Users & Roles");
         } else if ("LISTINGS".equals(page)) {
             showPage(new ListingsApprovalView(), btnListings, "Listings Approval");
@@ -237,12 +297,21 @@ public class AdminMainLayout extends BorderPane implements Runnable {
             showPage(new SupportRequestsView(), btnSupport, "Support Requests");
         } else if ("VERIFY".equals(page)) {
             showPage(new VerificationDeskView(), btnVerify, "Verification Desk");
+        } else if ("TOURNAMENTS".equals(page)) {
+            showPage(new TournamentOversightView(), btnTournaments, "Tournaments");
         } else {
             showPage(overviewPage(), btnOverview, "Overview");
         }
     }
 
     private void showPage(Node page, Button active, String title) {
+        // Same page being rebuilt (Refresh / Live)? Keep the reader's scroll position.
+        double keepV = -1;
+        if (title != null && title.equals(sectionTitle.getText())
+                && !pageHolder.getChildren().isEmpty()
+                && pageHolder.getChildren().get(0) instanceof ScrollPane) {
+            keepV = ((ScrollPane) pageHolder.getChildren().get(0)).getVvalue();
+        }
         sectionTitle.setText(title);
 
         ScrollPane scroll = PremiumUI.scroll(page);
@@ -250,6 +319,12 @@ public class AdminMainLayout extends BorderPane implements Runnable {
 
         pageHolder.getChildren().setAll(scroll);
         markActive(active);
+
+        if (keepV > 0) {
+            final double v = keepV;
+            scroll.setVvalue(v);
+            javafx.application.Platform.runLater(() -> scroll.setVvalue(v));
+        }
     }
 
     private void markActive(Button active) {
@@ -279,7 +354,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
 
     private ArrayList<BookingModel> liveBookings() {
         try {
-            return BookingController.getAllBookings();
+            return com.sport.util.Recency.newestFirst(BookingController.getAllBookings(), BookingModel::getBookedAt);
         } catch (Exception e) {
             return new ArrayList<>();
         }
@@ -300,6 +375,9 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         int paidCount = 0;
         int revenue = 0;
         for (BookingModel booking : bookings) {
+            if (booking.getStatus() != null && booking.getStatus().toUpperCase().contains("CANCEL")) {
+                continue; // refunded - not revenue
+            }
             if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
                 paidCount++;
                 revenue += booking.getAmount();
@@ -334,12 +412,14 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(760);
+        left.setPrefWidth(760); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(bookingFeedCard(bookings), accountsCard(players, coaches, partners, admins));
 
         VBox right = new VBox(20);
-        right.setPrefWidth(380);
+        right.setPrefWidth(380); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(activityCard(), verifyCard(), supportCard(), healthCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         content.getChildren().add(body);
@@ -351,7 +431,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         VBox card = PremiumUI.card();
 
         HBox header = PremiumUI.sectionHeader("Live Booking Feed", "All bookings →", () ->
-                showPage(new BookingsAndPaymentsView(), btnBookings, "Bookings & Payments"));
+                select("BOOKINGS"));
 
         VBox list = new VBox(12);
 
@@ -409,7 +489,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         VBox card = PremiumUI.card();
 
         HBox header = PremiumUI.sectionHeader("Accounts On Platform", "Manage users →", () ->
-                showPage(new UsersAndRolesView(), btnUsers, "Users & Roles"));
+                select("USERS"));
 
         card.getChildren().addAll(
                 header,
@@ -447,10 +527,10 @@ public class AdminMainLayout extends BorderPane implements Runnable {
         card.getChildren().add(PremiumUI.title("Live Network Activity", 20));
 
         ArrayList<BookingModel> bookings = liveBookings();
-        ArrayList<SlotModel> slots = safeList(() -> SlotController.getAllSlots());
-        ArrayList<TournamentModel> tournaments = safeList(() -> TournamentController.getAllTournaments());
-        ArrayList<SupportModel> tickets = safeList(() -> SupportController.getAllTickets());
-        ArrayList<VerificationModel> verifications = safeList(() -> VerificationController.getAllRequests());
+        ArrayList<SlotModel> slots = com.sport.util.Recency.newestFirst(safeList(() -> SlotController.getAllSlots()), SlotModel::getAddedAt);
+        ArrayList<TournamentModel> tournaments = com.sport.util.Recency.newestFirst(safeList(() -> TournamentController.getAllTournaments()), TournamentModel::getCreatedAt);
+        ArrayList<SupportModel> tickets = com.sport.util.Recency.newestFirst(safeList(() -> SupportController.getAllTickets()), SupportModel::getCreatedAt);
+        ArrayList<VerificationModel> verifications = com.sport.util.Recency.newestFirst(safeList(() -> VerificationController.getAllRequests()), VerificationModel::getSubmittedAt);
 
         int shown = 0;
 
@@ -568,7 +648,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
 
         Button open = PremiumUI.primaryButton("Review Applications");
         open.setMaxWidth(Double.MAX_VALUE);
-        open.setOnAction(e -> showPage(new VerificationDeskView(), btnVerify, "Verification Desk"));
+        open.setOnAction(e -> select("VERIFY"));
 
         card.getChildren().addAll(title, desc, open);
         return card;
@@ -584,7 +664,7 @@ public class AdminMainLayout extends BorderPane implements Runnable {
 
         Button open = PremiumUI.blueButton("Open Support Requests");
         open.setMaxWidth(Double.MAX_VALUE);
-        open.setOnAction(e -> showPage(new SupportRequestsView(), btnSupport, "Support Requests"));
+        open.setOnAction(e -> select("SUPPORT"));
 
         card.getChildren().addAll(title, desc, open);
         return card;

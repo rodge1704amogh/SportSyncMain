@@ -4,3 +4,5 @@ target/
 .vscode/
 firebase-service-account*.json
 *.firebase-key.json
+sportsync.env
+.env

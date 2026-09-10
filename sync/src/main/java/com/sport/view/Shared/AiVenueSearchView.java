@@ -227,8 +227,11 @@ public class AiVenueSearchView extends VBox {
         reason.setWrapText(true);
 
         final int venueId = venue.getId();
+        final String venueSport = venue.getSport();
+        final String venueTitle = venue.getName();
         Button open = PremiumUI.ghostButton("View and Book");
-        open.setOnAction(e -> new VenueDetailView(venueId).run());
+        open.setOnAction(e -> SportSplashView.play(venueSport, venueTitle, SportSplashView.VIEW,
+                () -> new VenueDetailView(venueId).run()));
         HBox head = new HBox(10, name, PremiumUI.spacer(), open);
         head.setAlignment(Pos.CENTER_LEFT);
         card.getChildren().addAll(head, meta, reason);

@@ -97,8 +97,37 @@ public final class PartnerStats {
     }
 
     private static boolean isPaid(BookingModel b) {
+        if (isCancelled(b)) {
+            return false; // cancelled (refund pending) bookings are never revenue
+        }
         String ps = b.getPaymentStatus();
         return ps == null || !ps.toLowerCase(Locale.ROOT).contains("unpaid");
+    }
+
+    public static boolean isCancelled(BookingModel b) {
+        return b != null && b.getStatus() != null && b.getStatus().toUpperCase(Locale.ROOT).contains("CANCEL");
+    }
+
+    /** Bookings cancelled (by anyone) on the partner's venues. */
+    public static int cancelledCount() {
+        int n = 0;
+        for (BookingModel b : myBookings()) {
+            if (isCancelled(b)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Bookings on the partner's venues whose date/time is still ahead. */
+    public static int upcomingCount() {
+        int n = 0;
+        for (BookingModel b : myBookings()) {
+            if (!isCancelled(b) && !com.sport.controller.PlayerController.PlayerStats.hasOccurred(b)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     public static int paidCount() {
@@ -112,7 +141,7 @@ public final class PartnerStats {
     }
 
     public static int pendingCount() {
-        return bookingCount() - paidCount();
+        return bookingCount() - paidCount() - cancelledCount();
     }
 
     public static long revenue() {
@@ -184,7 +213,31 @@ public final class PartnerStats {
     }
 
     public static int openSlotCount() {
-        return mySlots().size();
+        int n = 0;
+        for (SlotModel s : mySlots()) {
+            try {
+                if (!com.sport.controller.PlayerController.BookingController.isSlotBooked(s.getProviderName(), s.getDate(), s.getTimeSlot())) {
+                    n++;
+                }
+            } catch (Exception e) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Published hours that already carry a confirmed booking (locked). */
+    public static int bookedSlotCount() {
+        int n = 0;
+        for (SlotModel s : mySlots()) {
+            try {
+                if (com.sport.controller.PlayerController.BookingController.isSlotBooked(s.getProviderName(), s.getDate(), s.getTimeSlot())) {
+                    n++;
+                }
+            } catch (Exception ignore) {
+            }
+        }
+        return n;
     }
 
     /** Distinct dates that have published slots. */

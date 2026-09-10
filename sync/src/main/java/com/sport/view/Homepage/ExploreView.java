@@ -9,7 +9,6 @@ import com.sport.view.Shared.PremiumUI;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -20,6 +19,7 @@ import javafx.scene.text.FontWeight;
 
 import java.util.ArrayList;
 import com.sport.view.Shared.AiVenueSearchView;
+import com.sport.view.Shared.SportSplashView;
 import java.util.List;
 
 public class ExploreView implements Runnable {
@@ -47,7 +47,7 @@ public class ExploreView implements Runnable {
         back.setOnAction(e -> PlayerNavigation.goBack());
 
         Label title = PremiumUI.title("Explore Premium Sports Venues", 31);
-        Label subtitle = PremiumUI.subtitle("Search and filter verified venues across Pune by sport, area, rating and budget.");
+        Label subtitle = PremiumUI.subtitle("Search and filter admin-verified venues by sport, area, rating and budget.");
 
         VBox filterCard = PremiumUI.glassCard();
 
@@ -58,11 +58,18 @@ public class ExploreView implements Runnable {
         search.setPrefWidth(330);
         search.setText(initialQuery);
 
-        ComboBox<String> sportFilter = new ComboBox<>(FXCollections.observableArrayList("All Sports", "Football", "Cricket", "Badminton", "Tennis", "Swimming", "Gaming"));
+        // Filter options come from the live catalog (every approved venue's own sport / area) - never a fixed list.
+        java.util.List<String> sportOptions = new ArrayList<>();
+        sportOptions.add("All Sports");
+        sportOptions.addAll(com.sport.controller.ListingController.ListingProfile.venueSports());
+        ComboBox<String> sportFilter = new ComboBox<>(FXCollections.observableArrayList(sportOptions));
         sportFilter.setValue("All Sports");
         styleCombo(sportFilter);
 
-        ComboBox<String> areaFilter = new ComboBox<>(FXCollections.observableArrayList("All Areas", "Baner", "Kothrud", "Hinjawadi", "Viman Nagar", "Kalyani Nagar"));
+        java.util.List<String> areaOptions = new ArrayList<>();
+        areaOptions.add("All Areas");
+        areaOptions.addAll(com.sport.controller.ListingController.ListingProfile.venueAreas());
+        ComboBox<String> areaFilter = new ComboBox<>(FXCollections.observableArrayList(areaOptions));
         areaFilter.setValue("All Areas");
         styleCombo(areaFilter);
 
@@ -80,12 +87,7 @@ public class ExploreView implements Runnable {
         filterCard.getChildren().addAll(filters, hint);
 
         HBox summary = new HBox(16);
-        summary.getChildren().addAll(
-                PremiumUI.statCard("12", "Open venues", PremiumUI.BLUE),
-                PremiumUI.statCard("38", "Slots today", PremiumUI.GREEN),
-                PremiumUI.statCard("4.8★", "Avg rating", PremiumUI.GOLD),
-                PremiumUI.statCard("Instant", "Confirmation", PremiumUI.PURPLE)
-        );
+        summary.getChildren().addAll(liveStats());
 
         VBox resultList = new VBox(16);
 
@@ -106,11 +108,45 @@ public class ExploreView implements Runnable {
         content.getChildren().addAll(back, title, subtitle, aiSearchBar, filterCard, summary, PremiumUI.sectionHeader("Recommended venues", null, null), resultList);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new ExploreView(initialQuery).run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
+    }
+
+    /** Catalog-wide numbers computed from the live venues, their published hours and bookings. */
+    private java.util.List<javafx.scene.Node> liveStats() {
+        int venues = 0;
+        int openToday = 0;
+        double ratingSum = 0;
+        int rated = 0;
+        String today = java.time.LocalDate.now().toString(); // dateKeyForSlot() yields the same yyyy-MM-dd form
+        for (VenueModel v : VenueController.getAllVenues()) {
+            venues++;
+            if (v.getRating() > 0) {
+                ratingSum += v.getRating();
+                rated++;
+            }
+            try {
+                for (com.sport.model.SlotModel.SlotModel s : com.sport.controller.SlotController.SlotController.getVenueSlots(v.getName())) {
+                    if (today.equals(com.sport.controller.SlotController.SlotController.dateKeyForSlot(s.getDate()))
+                            && com.sport.controller.PlayerController.BookingController.isSlotAvailable(v.getName(), s.getDate(), s.getTimeSlot())) {
+                        openToday++;
+                    }
+                }
+            } catch (Exception ignore) {
+                // slot store unavailable - count stays as is
+            }
+        }
+        String avg = rated == 0 ? "New" : String.format(java.util.Locale.US, "%.1f★", ratingSum / rated);
+        java.util.List<javafx.scene.Node> cards = new ArrayList<>();
+        cards.add(PremiumUI.statCard(String.valueOf(venues), venues == 1 ? "Verified venue" : "Verified venues", PremiumUI.BLUE));
+        cards.add(PremiumUI.statCard(String.valueOf(openToday), "Open hours today", PremiumUI.GREEN));
+        cards.add(PremiumUI.statCard(avg, rated == 0 ? "Ratings" : "Avg rating", PremiumUI.GOLD));
+        cards.add(PremiumUI.statCard("Instant", "Confirmation", PremiumUI.PURPLE));
+        return cards;
     }
 
     private void populateResults(VBox resultList, String query, String sport, String area, String budget) {
@@ -133,7 +169,7 @@ public class ExploreView implements Runnable {
                 continue;
             }
 
-            if (area != null && !"All Areas".equals(area) && !venue.area.equalsIgnoreCase(area)) {
+            if (area != null && !"All Areas".equals(area) && !areaMatches(venue, area)) {
                 continue;
             }
 
@@ -158,6 +194,21 @@ public class ExploreView implements Runnable {
         }
     }
 
+    private boolean areaMatches(VenueItem venue, String wanted) {
+        String w = wanted.trim().toLowerCase();
+        if (venue.area != null && venue.area.trim().toLowerCase().equals(w)) {
+            return true;
+        }
+        com.sport.controller.ListingController.ListingProfile.Venue profile =
+                com.sport.controller.ListingController.ListingProfile.venueByListingName(venue.name);
+        if (profile == null) {
+            return false;
+        }
+        String label = profile.locationLabel();
+        String addr = profile.address == null ? "" : profile.address;
+        return (label != null && label.toLowerCase().contains(w)) || addr.toLowerCase().contains(w);
+    }
+
     private VBox venueCard(VenueItem venue) {
         VBox card = PremiumUI.card();
 
@@ -169,17 +220,37 @@ public class ExploreView implements Runnable {
         VBox info = new VBox(6);
 
         HBox badges = new HBox(8);
-        badges.getChildren().addAll(
-                PremiumUI.badge(venue.sport.toUpperCase(), PremiumUI.BLUE),
-                PremiumUI.badge("VERIFIED", PremiumUI.GREEN),
-                PremiumUI.badge(venue.slots + " SLOTS", PremiumUI.GOLD)
-        );
+        com.sport.controller.ListingController.ListingProfile.Venue profile =
+                com.sport.controller.ListingController.ListingProfile.venueByListingName(venue.name);
+
+        badges.getChildren().add(PremiumUI.badge(venue.sport == null || venue.sport.isEmpty() ? "VENUE" : venue.sport.toUpperCase(), PremiumUI.BLUE));
+        if (profile == null || profile.verified) {
+            badges.getChildren().add(PremiumUI.badge("VERIFIED", PremiumUI.GREEN));
+        }
+        if (profile != null && profile.has(profile.venueType)) {
+            badges.getChildren().add(PremiumUI.badge(profile.venueType.toUpperCase(), PremiumUI.PURPLE));
+        }
+        int open = profile != null ? profile.openSlots : venue.slots;
+        badges.getChildren().add(PremiumUI.badge(open > 0 ? open + " OPEN HOURS" : "NO HOURS YET", open > 0 ? PremiumUI.GOLD : PremiumUI.MUTED));
 
         Label name = PremiumUI.title(venue.name, 21);
-        Label meta = PremiumUI.subtitle("📍 " + venue.area + ", Pune • " + venue.distance + " km away • ⭐ " + venue.rating + " rating");
-        Label amenities = PremiumUI.small("Amenities: floodlights, parking, changing room, drinking water, digital pass enabled.");
+        java.util.List<String> bits = new ArrayList<>();
+        String where = profile != null ? profile.locationLabel() : venue.area;
+        bits.add(where == null || where.trim().isEmpty() ? "📍 Location not provided" : "📍 " + where.trim());
+        bits.add(venue.rating > 0 ? "⭐ " + venue.rating + " rating" : "⭐ New listing");
+        if (profile != null && profile.has(profile.ownerName)) {
+            bits.add("by " + profile.ownerName);
+        }
+        Label meta = PremiumUI.subtitle(String.join(" • ", bits));
+        meta.setWrapText(true);
+        info.getChildren().addAll(badges, name, meta);
 
-        info.getChildren().addAll(badges, name, meta, amenities);
+        if (profile != null && profile.has(profile.amenities)) {
+            Label amenities = PremiumUI.small("Amenities: " + profile.amenities);
+            amenities.setWrapText(true);
+            amenities.setMaxWidth(560);
+            info.getChildren().add(amenities);
+        }
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -188,15 +259,17 @@ public class ExploreView implements Runnable {
         action.setAlignment(Pos.CENTER_RIGHT);
         action.setMinWidth(190);
 
-        Label price = new Label("₹" + venue.price + "/hr");
-        price.setFont(Font.font("Segoe UI", FontWeight.BOLD, 23));
-        price.setStyle("-fx-text-fill: " + PremiumUI.GREEN + ";");
+        Label price = new Label(venue.price > 0 ? "₹" + venue.price + "/hr" : "Price on request");
+        price.setFont(Font.font("Segoe UI", FontWeight.BOLD, venue.price > 0 ? 23 : 15));
+        price.setStyle("-fx-text-fill: " + (venue.price > 0 ? PremiumUI.GREEN : PremiumUI.MUTED) + ";");
 
         Button book = PremiumUI.primaryButton("Book Slots");
-        book.setOnAction(e -> new VenueDetailView(venue.id).run());
+        book.setOnAction(e -> SportSplashView.play(venue.sport, venue.name, SportSplashView.BOOK,
+                () -> new VenueDetailView(venue.id).run()));
 
         Button details = PremiumUI.ghostButton("View Details");
-        details.setOnAction(e -> new VenueDetailView(venue.id).run());
+        details.setOnAction(e -> SportSplashView.play(venue.sport, venue.name, SportSplashView.VIEW,
+                () -> new VenueDetailView(venue.id).run()));
 
         action.getChildren().addAll(price, book, details);
 
@@ -212,7 +285,7 @@ public class ExploreView implements Runnable {
         box.setAlignment(Pos.CENTER_LEFT);
 
         Label title = PremiumUI.title("No venues matched your filters", 22);
-        Label subtitle = PremiumUI.subtitle("Try changing the sport, area or budget filters. More demo venues can be added through the Business module later.");
+        Label subtitle = PremiumUI.subtitle("Try changing the sport, area or budget filters. New venues appear here as soon as the admin verifies a partner's application.");
 
         Button reset = PremiumUI.ghostButton("Show all venues");
         reset.setOnAction(e -> new ExploreView().run());

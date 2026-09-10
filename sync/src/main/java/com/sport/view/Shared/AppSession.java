@@ -18,6 +18,11 @@ public final class AppSession {
     }
 
     public static void logout() {
+        try {
+            WelcomeOverlay.resetForNewLogin();
+        } catch (Throwable ignore) {
+            // headless / non-FX callers
+        }
         role = "";
         displayName = "";
         email = "";

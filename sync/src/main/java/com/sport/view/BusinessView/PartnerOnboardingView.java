@@ -9,7 +9,6 @@ import com.sport.view.Shared.DemoState;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
@@ -22,7 +21,7 @@ public class PartnerOnboardingView implements Runnable {
     @Override
     public void run() {
         VBox content = new VBox(24);
-        content.setPadding(new Insets(30, 55, 45, 55));
+        content.setPadding(new Insets(30, 40, 45, 40));
         content.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
         Button back = PremiumUI.ghostButton("← Back");
@@ -40,9 +39,7 @@ public class PartnerOnboardingView implements Runnable {
         VBox formCard = PremiumUI.card();
         formCard.setPadding(new Insets(26));
 
-        GridPane form = new GridPane();
-        form.setHgap(18);
-        form.setVgap(16);
+        GridPane form = PremiumUI.formGrid();
 
         TextField owner = input("Owner / business name");
         TextField venue = input("Venue name");
@@ -142,56 +139,44 @@ public class PartnerOnboardingView implements Runnable {
 
         VBox imageCell = new VBox(8, chooseImage, imageName, thumbStrip);
 
-        form.add(label("Owner / Business"), 0, 0);
-        form.add(owner, 1, 0);
-
-        form.add(label("Venue Name"), 0, 1);
-        form.add(venue, 1, 1);
-
-        form.add(label("Login Email *"), 0, 2);
-        form.add(email, 1, 2);
-
-        form.add(label("Password *"), 0, 3);
-        form.add(password, 1, 3);
-
-        form.add(label("Confirm Password *"), 0, 4);
-        form.add(confirmPassword, 1, 4);
-
-        form.add(label("Venue Type"), 0, 5);
-        form.add(venueType, 1, 5);
-
-        form.add(label("Primary Sport"), 0, 6);
-        form.add(sport, 1, 6);
-
-        form.add(label("Address"), 0, 7);
-        form.add(address, 1, 7);
-
-        form.add(label("City"), 0, 8);
-        form.add(city, 1, 8);
-
-        form.add(label("Phone"), 0, 9);
-        form.add(phone, 1, 9);
-
-        form.add(label("Ownership"), 0, 10);
-        form.add(status, 1, 10);
-
-        form.add(label("Hourly Price"), 0, 11);
-        form.add(price, 1, 11);
-
-        form.add(label("Amenities"), 0, 12);
-        form.add(amenities, 1, 12);
-
-        form.add(label("Google Maps Link"), 0, 13);
-        form.add(mapsUrl, 1, 13);
-
-        form.add(label("Venue Photo"), 0, 14);
-        form.add(imageCell, 1, 14);
+        // Two equal columns, wide items (address, maps link, amenities, photos) on full rows.
+        PremiumUI.fillTwoColumns(form,
+                PremiumUI.formField("Owner / Business *", owner),
+                PremiumUI.formField("Venue Name *", venue),
+                PremiumUI.formField("Login Email *", email),
+                PremiumUI.formField("Phone *", phone),
+                PremiumUI.formField("Password *", password),
+                PremiumUI.formField("Confirm Password *", confirmPassword),
+                PremiumUI.formField("Venue Type *", venueType),
+                PremiumUI.formField("Primary Sport *", sport),
+                PremiumUI.formField("City *", city),
+                PremiumUI.formField("Ownership *", status),
+                PremiumUI.formField("Hourly Price (₹) *", price)
+        );
+        PremiumUI.addFullRow(form, PremiumUI.formField("Address *", address));
+        PremiumUI.addFullRow(form, PremiumUI.formField("Google Maps Link", mapsUrl));
+        PremiumUI.addFullRow(form, PremiumUI.formField("Amenities", amenities));
+        PremiumUI.addFullRow(form, PremiumUI.formField("Venue Photos", imageCell));
 
         Label msg = new Label();
         msg.setWrapText(true);
 
         Button submit = PremiumUI.primaryButton("Submit Venue for Admin Verification");
         submit.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(submit, Priority.ALWAYS);
+
+        Button clear = PremiumUI.ghostButton("Clear form");
+        clear.setOnAction(ev -> {
+            PremiumUI.clearInputs(form);
+            uploadedPhotos.clear();
+            refreshThumbs(thumbRef[0], imageNameRef[0], uploadedPhotos, MAX_PHOTOS, "");
+            msg.setText("");
+            msg.setStyle("");
+            submit.setDisable(false);
+        });
+
+        HBox actions = new HBox(12, submit, clear);
+        actions.setAlignment(Pos.CENTER_LEFT);
 
         submit.setOnAction(e -> {
             msg.setText("");
@@ -280,7 +265,9 @@ public class PartnerOnboardingView implements Runnable {
                             + " | Type: " + venueType.getValue()
                             + " | Ownership: " + status.getValue()
                             + " | Base price: Rs." + hourlyPrice + "/hr"
-                            + " | Address: " + address.getText().trim());
+                            + " | Address: " + address.getText().trim()
+                            + (amenities.getText() == null || amenities.getText().trim().isEmpty()
+                                ? "" : " | Amenities: " + amenities.getText().trim().replace("|", "/")));
 
             msg.setText("✓ Venue submitted. Status: PENDING ADMIN VERIFICATION.\n"
                     + "Once approved, sign in with " + partnerEmail + " and the password you set.");
@@ -293,7 +280,7 @@ public class PartnerOnboardingView implements Runnable {
                 PremiumUI.subtitle("These details are used for Admin verification and venue listing."),
                 form,
                 msg,
-                submit
+                actions
         );
 
         content.getChildren().addAll(back, hero, formCard);
@@ -303,7 +290,7 @@ public class PartnerOnboardingView implements Runnable {
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private void goBack() {
@@ -312,12 +299,6 @@ public class PartnerOnboardingView implements Runnable {
         } else {
             new PartnerLoginView().run();
         }
-    }
-
-    private Label label(String text) {
-        Label label = new Label(text);
-        label.setStyle("-fx-text-fill: " + PremiumUI.TEXT + "; -fx-font-size: 13px; -fx-font-weight: bold;");
-        return label;
     }
 
     private TextField input(String prompt) {
@@ -336,14 +317,16 @@ public class PartnerOnboardingView implements Runnable {
     }
 
     private void styleControl(Control control) {
-        control.setPrefWidth(320);
+        control.setMaxWidth(Double.MAX_VALUE);
+        // Same height as the text inputs: password boxes get the 10/12 padding, combos keep 4.
+        String pad = (control instanceof TextInputControl) ? "10 12" : "4";
         control.setStyle(
                 "-fx-background-color: #1c2333;" +
                 "-fx-text-fill: #c9d1d9;" +
                 "-fx-border-color: #30363d;" +
                 "-fx-border-radius: 10px;" +
                 "-fx-background-radius: 10px;" +
-                "-fx-padding: 4;"
+                "-fx-padding: " + pad + ";"
         );
     }
 

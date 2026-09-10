@@ -129,6 +129,16 @@ public final class PlayerStats {
             return null;
         }
         String s = raw.trim();
+        // Robust path first: the shared slot-key parser understands "Today • Sun, 06 Sep",
+        // "Tue, 08 Sep", "Fri, 05 Sep 2026", ISO and numeric dates, and never depends on the
+        // weekday token being right (strict weekday parsing used to return null here).
+        try {
+            String key = com.sport.controller.SlotController.SlotController.dateKeyForSlot(s);
+            if (key != null && key.length() == 10) {
+                return java.time.LocalDate.parse(key);
+            }
+        } catch (Exception ignore) {
+        }
         // "EEE, dd MMM yyyy" (venue/coach booking screens)
         for (String f : new String[]{"EEE, dd MMM yyyy", "dd MMM yyyy", "EEE, dd MMM", "dd MMM"}) {
             try {

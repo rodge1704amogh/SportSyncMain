@@ -16,11 +16,11 @@ import java.io.ByteArrayInputStream;
 
 public class LocationMapView extends VBox {
 
-    private static final String[] AREAS = {"Baner", "Kothrud", "Hinjawadi", "Viman Nagar", "Kalyani Nagar", "Baner"};
     private static final int MAP_SIZE = 312;
 
-    private final String area;
-    private final int venueId;
+    private final String area;        // label shown in the header (locality / city from the application)
+    private final String query;       // what we geocode (address + area from the application)
+    private final String mapsLink;    // Google Maps link the partner pasted (preferred for "Open in Google Maps")
     private int zoom = 15;
 
     private double lat;
@@ -32,11 +32,23 @@ public class LocationMapView extends VBox {
     private final Button zoomIn = PremiumUI.ghostButton("+");
     private final Button zoomOut = PremiumUI.ghostButton("-");
     private final Label distanceRow = PremiumUI.small("-");
+    private final Button openMaps = PremiumUI.blueButton("Open in Google Maps");
 
+    /** Legacy id-based constructor: resolves the venue's location from its verified application. */
     public LocationMapView(int venueId) {
-        int idx = venueId >= 1 && venueId <= 6 ? venueId - 1 : 0;
-        this.venueId = venueId;
-        this.area = AREAS[idx];
+        this(profileQuery(venueId), profileLabel(venueId), profileLink(venueId));
+    }
+
+    /**
+     * @param geocodeQuery free-text location to geocode (address / area from the KYC application); may be blank
+     * @param areaLabel    short label for the header (locality or city); may be blank
+     * @param mapsLink     Google Maps link from the application; may be null
+     */
+    public LocationMapView(String geocodeQuery, String areaLabel, String mapsLink) {
+        this.query = geocodeQuery == null ? "" : geocodeQuery.trim();
+        this.area = areaLabel == null || areaLabel.trim().isEmpty()
+                ? (this.query.isEmpty() ? "Location not provided" : this.query) : areaLabel.trim();
+        this.mapsLink = mapsLink == null || mapsLink.trim().isEmpty() ? null : mapsLink.trim();
 
         setSpacing(10);
         setPadding(new Insets(18));
@@ -65,16 +77,36 @@ public class LocationMapView extends VBox {
                 "-fx-background-radius: 12px;"
         );
 
-        Button openMaps = PremiumUI.blueButton("Open in Google Maps");
         openMaps.setMaxWidth(Double.MAX_VALUE);
         openMaps.setOnAction(e -> openInBrowser());
 
         getChildren().addAll(header, mapPane, status, distanceRow, openMaps);
 
+        if (query.isEmpty() && mapsLink == null) {
+            // Nothing to locate: the application carried no address / area / maps link. Say so; don't guess.
+            Label none = new Label("📍  No location in the venue's application yet");
+            none.setWrapText(true);
+            none.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
+            mapPane.getChildren().add(none);
+            status.setText("The partner can add an address in My Application (KYC).");
+            distanceRow.setText("-");
+            openMaps.setDisable(true);
+            return;
+        }
         new Thread(() -> {
-            double[] coords = GeoApiClient.geocode(area, venueId);
+            double[] coords = GeoApiClient.locate(query, mapsLink);
             double[] user = GeoApiClient.userLocation();
             Platform.runLater(() -> {
+                if (coords == null) {
+                    Label none = new Label("🗺️  Could not place this address on the map");
+                    none.setWrapText(true);
+                    none.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 13px;");
+                    mapPane.getChildren().add(none);
+                    status.setText(mapsLink != null ? "Use the Google Maps link below." : "Address: " + query);
+                    distanceRow.setText("-");
+                    openMaps.setDisable(mapsLink == null);
+                    return;
+                }
                 lat = coords[0];
                 lon = coords[1];
                 located = true;
@@ -84,6 +116,29 @@ public class LocationMapView extends VBox {
                 loadTile();
             });
         }).start();
+    }
+
+    private static com.sport.controller.ListingController.ListingProfile.Venue profileOf(int venueId) {
+        try {
+            return com.sport.controller.ListingController.ListingProfile.venue(venueId);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String profileQuery(int venueId) {
+        com.sport.controller.ListingController.ListingProfile.Venue v = profileOf(venueId);
+        return v == null ? "" : v.geocodeQuery();
+    }
+
+    private static String profileLabel(int venueId) {
+        com.sport.controller.ListingController.ListingProfile.Venue v = profileOf(venueId);
+        return v == null ? "" : v.locationLabel();
+    }
+
+    private static String profileLink(int venueId) {
+        com.sport.controller.ListingController.ListingProfile.Venue v = profileOf(venueId);
+        return v == null ? null : v.locationUrl;
     }
 
     private void changeZoom(int delta) {
@@ -149,14 +204,14 @@ public class LocationMapView extends VBox {
     }
 
     private void openInBrowser() {
-        if (!located) {
-            return;
+        // Prefer the exact link the partner gave in the application; fall back to the geocoded point.
+        String url = mapsLink;
+        if (url == null) {
+            if (!located) {
+                return;
+            }
+            url = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lon;
         }
-        try {
-            String url = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lon;
-            java.awt.Desktop.getDesktop().browse(new java.net.URI(url));
-        } catch (Exception e) {
-            status.setText("Could not open browser: " + e.getMessage());
-        }
+        com.sport.view.Homepage.Homepage.openUrl(url);
     }
 }

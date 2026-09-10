@@ -27,7 +27,7 @@ public final class FirebaseService {
         try {
             InputStream serviceAccount;
 
-            String configPath = System.getenv("SPORTSYNC_FIREBASE_CONFIG");
+            String configPath = com.sport.util.AppConfig.get("SPORTSYNC_FIREBASE_CONFIG");
 
             if (configPath != null && !configPath.trim().isEmpty()) {
                 serviceAccount = new FileInputStream(configPath.trim());

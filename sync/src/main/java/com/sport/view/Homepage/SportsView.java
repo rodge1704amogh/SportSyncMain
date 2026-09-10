@@ -7,7 +7,6 @@ import com.sport.view.Shared.PlayerNavigation;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
@@ -45,22 +44,25 @@ public class SportsView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(sportsCard(), venuesCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(stepsCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new SportsView().run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Sports");
     }
 
@@ -76,6 +78,29 @@ public class SportsView implements Runnable {
         return row;
     }
 
+    /** "N SPORTS • M VENUES" from the live catalog (never a fixed number). */
+    private static String catalogBadge() {
+        java.util.LinkedHashSet<String> sports = new java.util.LinkedHashSet<>();
+        int venues = 0;
+        try {
+            for (com.sport.model.VenueModel.VenueModel v : com.sport.controller.VenueController.VenueController.getAllVenues()) {
+                if (v == null) {
+                    continue;
+                }
+                venues++;
+                if (v.getSport() != null) {
+                    for (String s : v.getSport().split("[,/\u2022|]")) {
+                        if (!s.trim().isEmpty()) {
+                            sports.add(s.trim().toLowerCase());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return sports.size() + (sports.size() == 1 ? " SPORT" : " SPORTS") + " \u2022 " + venues + (venues == 1 ? " VENUE" : " VENUES");
+    }
+
     private VBox hero() {
         VBox hero = PremiumUI.glassCard();
         hero.setPadding(new Insets(26));
@@ -83,8 +108,8 @@ public class SportsView implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("SPORTS", "#58a6ff"),
-                PremiumUI.badge("6 SPORTS • 3 PRO VENUES", PremiumUI.GREEN),
-                PremiumUI.badge("PUNE NETWORK", PremiumUI.GOLD)
+                PremiumUI.badge(catalogBadge(), PremiumUI.GREEN),
+                PremiumUI.badge("LIVE CATALOG", PremiumUI.GOLD)
         );
 
         hero.getChildren().addAll(
@@ -151,14 +176,60 @@ public class SportsView implements Runnable {
         HBox header = PremiumUI.sectionHeader("🔥 Venues players are booking today", "Explore all →", () -> new ExploreView().run());
 
         VBox list = new VBox(12);
-        list.getChildren().addAll(
-                venueRow("⚽", "Turf Arena Baner", "Football 7s • Box Cricket", "₹900/hr • 07 AM – 11 PM", "LIVE", 1),
-                venueRow("🏸", "Smash Point Kothrud", "Badminton • 4 courts", "₹400/hr • 06 AM – 10 PM", "LIVE", 2),
-                venueRow("🏏", "Greenfield Cricket Hub", "Cricket Nets • Box Cricket", "₹1,200/hr • 06 AM – 09 PM", "LIVE", 3)
-        );
+        // Live catalog: every admin-verified venue with its own application data.
+        // Venues that actually have bookable hours come first, then the newest listings.
+        java.util.List<com.sport.controller.ListingController.ListingProfile.Venue> profiles = new java.util.ArrayList<>();
+        for (com.sport.model.VenueModel.VenueModel v :
+                com.sport.controller.VenueController.VenueController.getAllVenues()) {
+            com.sport.controller.ListingController.ListingProfile.Venue profile =
+                    com.sport.controller.ListingController.ListingProfile.venue(v.getId());
+            if (profile != null) {
+                profiles.add(profile);
+            }
+        }
+        profiles.sort((x, y) -> x.openSlots != y.openSlots
+                ? Integer.compare(y.openSlots, x.openSlots) : Integer.compare(y.id, x.id));
+        int shown = 0;
+        for (com.sport.controller.ListingController.ListingProfile.Venue profile : profiles) {
+            if (shown >= 5) {
+                break;
+            }
+            String sportText = profile.has(profile.sport) ? profile.sport : "Venue";
+            if (profile.has(profile.venueType)) {
+                sportText += " • " + profile.venueType;
+            }
+            java.util.List<String> meta = new java.util.ArrayList<>();
+            meta.add(profile.price > 0 ? "₹" + profile.price + "/hr" : "Price on request");
+            String where = profile.locationLabel();
+            if (where != null && !where.isEmpty()) {
+                meta.add(where);
+            }
+            meta.add(profile.openSlots > 0 ? profile.openSlots + " open hours" : "No hours published yet");
+            String status = profile.openSlots > 0 ? "LIVE" : (profile.verified ? "VERIFIED" : "NEW");
+            list.getChildren().add(venueRow(emojiFor(profile.sport), profile.name, sportText,
+                    String.join(" • ", meta), status, profile.id));
+            shown++;
+        }
+        if (shown == 0) {
+            list.getChildren().add(PremiumUI.small("No verified venues yet - they appear here the moment the admin approves a partner."));
+        }
 
         card.getChildren().addAll(header, list);
         return card;
+    }
+
+    /** Emoji from the SPORTS table for a venue's sport; generic pin when the sport isn't one of the tiles. */
+    private static String emojiFor(String sport) {
+        String s = sport == null ? "" : sport.toLowerCase();
+        for (String[] row : SPORTS) {
+            if (!s.isEmpty() && s.contains(row[1].toLowerCase())) {
+                return row[0];
+            }
+        }
+        if (s.contains("gaming")) {
+            return "🎮";
+        }
+        return "📍";
     }
 
     private VBox venueRow(String icon, String name, String sports, String meta, String status, int venueId) {

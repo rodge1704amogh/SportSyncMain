@@ -14,6 +14,9 @@ public class BookingModel {
     private String status;
     private String paymentStatus;
     private String bookedAt;
+    private String paymentLinkId;   // Razorpay payment link id (plink_...) once checkout started
+    private String paymentLinkUrl;  // its hosted page, so a returning player re-opens the same page
+    private String paymentRef;      // Razorpay payment id when verified PAID
 
     public BookingModel() {
     }
@@ -148,4 +151,11 @@ public class BookingModel {
     public void setBookedAt(String bookedAt) {
         this.bookedAt = bookedAt;
     }
+
+    public String getPaymentLinkId() { return paymentLinkId; }
+    public void setPaymentLinkId(String paymentLinkId) { this.paymentLinkId = paymentLinkId; }
+    public String getPaymentLinkUrl() { return paymentLinkUrl; }
+    public void setPaymentLinkUrl(String paymentLinkUrl) { this.paymentLinkUrl = paymentLinkUrl; }
+    public String getPaymentRef() { return paymentRef; }
+    public void setPaymentRef(String paymentRef) { this.paymentRef = paymentRef; }
 }

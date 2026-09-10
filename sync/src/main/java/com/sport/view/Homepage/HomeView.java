@@ -1,13 +1,11 @@
 package com.sport.view.Homepage;
 
-import com.sport.controller.BusinessController.BusinessController;
-import com.sport.model.BusinessModel.BusinessModel;
 import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
+import com.sport.view.Shared.SportSplashView;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -33,11 +31,12 @@ public class HomeView implements Runnable {
         content.getChildren().add(callToActionSection());
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new HomeView().run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private HBox heroSection() {
@@ -97,7 +96,8 @@ public class HomeView implements Runnable {
 
         VBox insight1 = insight("🔥", "Football turfs filling fast", "Baner and Hinjawadi have 72% evening occupancy.");
         VBox insight2 = insight("🏸", "Badminton morning slots open", "Kothrud has 8 courts available before 8 AM.");
-        VBox insight3 = insight("🏆", "Tournament registrations live", "Pune Turf Cup has only 4 team slots left.");
+        VBox insight3 = insight("🏆", "Tournament registrations", "Checking the live tournament board…");
+        refreshTournamentInsight(insight3);
 
         Button quick = PremiumUI.primaryButton("Open Smart Search");
         quick.setOnAction(e -> AuthGuard.requirePlayer(() -> new ExploreView().run()));
@@ -106,6 +106,25 @@ public class HomeView implements Runnable {
 
         hero.getChildren().addAll(left, PremiumUI.spacer(), right);
         return hero;
+    }
+
+    /** Third matchday insight comes from the live tournament board (nearest open cup, real seats left). */
+    private void refreshTournamentInsight(VBox box) {
+        new Thread(() -> {
+            String[] text;
+            try {
+                text = com.sport.controller.TournamentController.TournamentController.headline();
+            } catch (Exception e) {
+                text = new String[]{"Tournament board", "Live tournaments are shown on the Tournaments page."};
+            }
+            final String[] t = text;
+            javafx.application.Platform.runLater(() -> {
+                if (box.getChildren().size() >= 2) {
+                    ((Label) box.getChildren().get(0)).setText("🏆 " + t[0]);
+                    ((Label) box.getChildren().get(1)).setText(t[1]);
+                }
+            });
+        }, "home-tournament-insight").start();
     }
 
     private VBox insight(String icon, String title, String desc) {
@@ -135,7 +154,7 @@ public class HomeView implements Runnable {
         card.setPadding(new Insets(24));
 
         Label title = PremiumUI.title("What do you want to play today?", 22);
-        Label sub = PremiumUI.subtitle("Search by sport, venue, coach or Pune locality.");
+        Label sub = PremiumUI.subtitle("Search by sport, venue, coach or locality.");
 
         HBox row = new HBox(14);
         row.setAlignment(Pos.CENTER_LEFT);
@@ -185,13 +204,18 @@ public class HomeView implements Runnable {
         FlowPane cards = new FlowPane(18, 18);
         cards.setAlignment(Pos.CENTER_LEFT);
 
-        ArrayList<BusinessModel> venues = BusinessController.getAllBusinesses();
         int shown = 0;
-        for (BusinessModel venue : venues) {
+        for (com.sport.model.VenueModel.VenueModel venue :
+                com.sport.controller.VenueController.VenueController.getAllVenues()) {
             if (shown >= 6) {
                 break; // keep the home row tidy; the full list lives in Explore
             }
-            cards.getChildren().add(venueCard(venue));
+            com.sport.controller.ListingController.ListingProfile.Venue profile =
+                    com.sport.controller.ListingController.ListingProfile.venue(venue.getId());
+            if (profile == null) {
+                continue;
+            }
+            cards.getChildren().add(venueCard(profile));
             shown++;
         }
 
@@ -199,59 +223,59 @@ public class HomeView implements Runnable {
         return section;
     }
 
-    private VBox venueCard(BusinessModel venue) {
+    private VBox venueCard(com.sport.controller.ListingController.ListingProfile.Venue venue) {
         VBox card = PremiumUI.card();
         card.setPrefWidth(340);
         card.setMinWidth(280);
         card.setMaxWidth(360);
 
-        StackPane image = createVenueImage(venue.getId(), 320, 135, firstPhotoOf(venue));
+        StackPane image = createVenueImage(venue.id, 320, 135,
+                venue.photos == null || venue.photos.isEmpty() ? null : venue.photos.get(0));
 
-        Label name = PremiumUI.title(venue.getBusinessName(), 18);
-        Label meta = PremiumUI.subtitle("📍 Pune • Verified venue • Owner: " + venue.getOwnerName());
-        Label rating = new Label("⭐ " + venueRatingText(venue.getBusinessName()) + " • Live slots • Instant confirmation");
+        Label name = PremiumUI.title(venue.name, 18);
+
+        // Every word below comes from the partner's verified application.
+        java.util.List<String> bits = new java.util.ArrayList<>();
+        String where = venue.locationLabel();
+        bits.add(where == null || where.isEmpty() ? "📍 Location not provided" : "📍 " + where);
+        if (venue.verified) {
+            bits.add("Verified venue");
+        }
+        if (venue.has(venue.ownerName)) {
+            bits.add("Owner: " + venue.ownerName);
+        }
+        Label meta = PremiumUI.subtitle(String.join(" • ", bits));
+        meta.setWrapText(true);
+
+        String ratingText = venue.rating > 0
+                ? String.format(java.util.Locale.US, "%.1f", venue.rating) + " rating" : "New listing";
+        String slotsText = venue.openSlots > 0 ? venue.openSlots + " open hours" : "No hours published yet";
+        Label rating = new Label("⭐ " + ratingText + " • " + slotsText + " • Instant confirmation");
+        rating.setWrapText(true);
         rating.setStyle("-fx-text-fill: " + PremiumUI.GOLD + "; -fx-font-size: 12px; -fx-font-weight: bold;");
 
         HBox bottom = new HBox(10);
         bottom.setAlignment(Pos.CENTER_LEFT);
 
-        Label price = new Label(getPriceForVenue(venue.getId()));
-        price.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 17px; -fx-font-weight: bold;");
+        Label price = new Label(venue.price > 0
+                ? "₹" + String.format(java.util.Locale.forLanguageTag("en-IN"), "%,d", venue.price) + "/hr"
+                : "Price on request");
+        price.setStyle("-fx-text-fill: " + (venue.price > 0 ? PremiumUI.GREEN : PremiumUI.MUTED)
+                + "; -fx-font-size: " + (venue.price > 0 ? 17 : 13) + "px; -fx-font-weight: bold;");
 
         Button book = PremiumUI.primaryButton("View & Book");
-        int venueId = venue.getId();
-        book.setOnAction(e -> AuthGuard.requirePlayer(() -> new VenueDetailView(venueId).run()));
+        final int venueId = venue.id;
+        final String venueTitle = venue.name;
+        final String sport = venue.sport == null ? "" : venue.sport;
+        book.setOnAction(e -> AuthGuard.requirePlayer(() ->
+                SportSplashView.play(sport, venueTitle, SportSplashView.VIEW,
+                        () -> new VenueDetailView(venueId).run())));
 
         bottom.getChildren().addAll(price, PremiumUI.spacer(), book);
 
         card.getChildren().addAll(image, name, meta, rating, bottom);
         applyHoverEffect(card);
         return card;
-    }
-
-
-    /** Real rating text for a venue card (matched by name), else "New listing". */
-    private String venueRatingText(String businessName) {
-        try {
-            for (com.sport.model.VenueModel.VenueModel v :
-                    com.sport.controller.VenueController.VenueController.getAllVenues()) {
-                if (v.getName() != null && v.getName().equalsIgnoreCase(businessName) && v.getRating() > 0) {
-                    return String.format(java.util.Locale.US, "%.1f", v.getRating()) + " rating";
-                }
-            }
-        } catch (Exception ignore) {
-        }
-        return "New listing";
-    }
-
-    private String firstPhotoOf(com.sport.model.BusinessModel.BusinessModel b) {
-        if (b == null) {
-            return null;
-        }
-        if (b.getPhotos() != null && !b.getPhotos().isEmpty()) {
-            return b.getPhotos().get(0);
-        }
-        return b.getImageData();
     }
 
     private StackPane createVenueImage(int venueId, double width, double height, String uploadedPhoto) {
@@ -356,16 +380,6 @@ public class HomeView implements Runnable {
         }
 
         return "SPORTS VENUE";
-    }
-
-    private String getPriceForVenue(int id) {
-        if (id == 2) {
-            return "₹400/hr";
-        }
-        if (id == 3) {
-            return "₹1,200/hr";
-        }
-        return "₹900/hr";
     }
 
     private VBox ecosystemSection() {

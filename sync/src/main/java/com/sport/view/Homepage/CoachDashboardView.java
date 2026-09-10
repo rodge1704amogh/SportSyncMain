@@ -5,7 +5,6 @@ package com.sport.view.Homepage;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
@@ -51,9 +50,7 @@ public class CoachDashboardView implements Runnable {
         root.setTop(Navbar.getNavbar());
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.show(root);
     }
 
     private VBox createStatCard(String header, String val) {

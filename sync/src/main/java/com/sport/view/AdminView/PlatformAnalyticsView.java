@@ -47,6 +47,9 @@ public class PlatformAnalyticsView extends BorderPane {
             bookingCount = bookings.size();
 
             for (BookingModel booking : bookings) {
+                if (booking.getStatus() != null && booking.getStatus().toUpperCase().contains("CANCEL")) {
+                    continue; // cancelled bookings are excluded from revenue and payment mix
+                }
                 revenue += booking.getAmount();
 
                 String payment = booking.getPaymentStatus() == null ? "" : booking.getPaymentStatus().toUpperCase();

@@ -17,12 +17,15 @@ public class WeatherApiClient {
     private static final long TTL_MS = 10 * 60 * 1000;
 
     public static boolean isConfigured() {
-        String key = System.getenv(ENV_KEY);
+        String key = com.sport.util.AppConfig.get(ENV_KEY);
         return key != null && !key.trim().isEmpty();
     }
 
     public static synchronized WeatherModel fetch(String area) {
-        String clean = area == null || area.trim().isEmpty() ? "Pune" : area.trim();
+        if (area == null || area.trim().isEmpty()) {
+            return WeatherModel.unavailable(); // no location known - never report another city's weather
+        }
+        String clean = area.trim();
 
         WeatherModel cached = CACHE.get(clean);
         Long stamped = CACHE_TIME.get(clean);
@@ -35,9 +38,14 @@ public class WeatherApiClient {
         }
 
         WeatherModel result = httpGet(clean + ",IN");
-        if (!result.isAvailable()) {
-            result = httpGet("Pune,IN");
+        if (!result.isAvailable() && clean.contains(",")) {
+            // "Locality, City" not known to the provider - retry with the city part of the SAME address.
+            result = httpGet(clean.substring(clean.lastIndexOf(',') + 1).trim() + ",IN");
         }
+        if (!result.isAvailable()) {
+            result = httpGet(clean); // let the provider resolve it without the country hint
+        }
+        // No silent fallback to another city: if the venue's own location is unknown, say so.
 
         if (result.isAvailable()) {
             CACHE.put(clean, result);
@@ -48,7 +56,7 @@ public class WeatherApiClient {
 
     private static WeatherModel httpGet(String query) {
         try {
-            String key = System.getenv(ENV_KEY).trim();
+            String key = com.sport.util.AppConfig.get(ENV_KEY).trim();
             String url = "https://api.openweathermap.org/data/2.5/weather?q="
                     + java.net.URLEncoder.encode(query, StandardCharsets.UTF_8)
                     + "&units=metric&appid=" + key;
@@ -95,7 +103,7 @@ public class WeatherApiClient {
         return new WeatherModel(temp, feels, humidity, wind,
                 condition.isEmpty() ? "—" : condition,
                 description.isEmpty() ? "—" : description,
-                city.isEmpty() ? "Pune" : city,
+                city.isEmpty() ? "—" : city,
                 true);
     }
 

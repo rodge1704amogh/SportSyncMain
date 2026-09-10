@@ -30,13 +30,21 @@ public class CoachSessionsView extends VBox implements Runnable {
         HBox body = new HBox(22);
         body.setAlignment(Pos.TOP_LEFT);
 
+        // Booked sessions table gets the full width (same layout as the partner pipeline).
+        getChildren().add(bookedSessionsCard());
+
+        // Students queued on booked hours - handed over automatically when a session is cancelled.
+        getChildren().add(com.sport.view.Shared.WaitlistDemandCard.build("Coach Session \u2022 " + coachDisplayName(), "#a371f7"));
+
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
-        left.getChildren().addAll(bookedSessionsCard(), weekSessionsCard());
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
+        left.getChildren().addAll(weekSessionsCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(todayFocusCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -99,15 +107,23 @@ public class CoachSessionsView extends VBox implements Runnable {
         return row;
     }
 
+    /** Column widths shared by header + rows: player | sport/date/slot (grows) | booked | status | amount. */
+    private static final double[] PIPE_COLS = {170, 0, 150, 120, 90};
+
     /** Live list of 1-on-1 sessions players have booked with this coach. */
     private VBox bookedSessionsCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("New Bookings (live)", "Availability →",
+        HBox header = PremiumUI.sectionHeader("New Bookings (live)", "Availability \u2192",
                 () -> new CoachAvailabilityView().run());
 
-        VBox list = new VBox(10);
-        ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentCoach();
+        HBox columns = PremiumUI.tableHeader(
+                new String[]{"Player", "Session", "Booked", "Payment", "Amount"}, PIPE_COLS);
+
+        VBox list = new VBox(8);
+        // Newest first (bookedAt), so the latest request is always on top.
+        ArrayList<BookingModel> mine = com.sport.util.Recency.newestFirst(
+                BookingController.getBookingsForCurrentCoach(), BookingModel::getBookedAt);
 
         if (mine.isEmpty()) {
             Label empty = PremiumUI.small(
@@ -115,49 +131,64 @@ public class CoachSessionsView extends VBox implements Runnable {
             empty.setWrapText(true);
             list.getChildren().add(empty);
         } else {
-            mine.sort((a, b) -> {
-                String da = a.getBookedAt() == null ? "" : a.getBookedAt();
-                String db = b.getBookedAt() == null ? "" : b.getBookedAt();
-                return db.compareTo(da);
-            });
-
             for (BookingModel b : mine) {
-                VBox row = PremiumUI.card();
-                row.setPadding(new Insets(12, 14, 12, 14));
-
-                HBox line = new HBox(10);
-                line.setAlignment(Pos.CENTER_LEFT);
-
-                Label player = PremiumUI.title(
-                        (b.getPlayerName() == null ? "Player" : b.getPlayerName()), 14);
-                player.setPrefWidth(180);
-                player.setWrapText(true);
-
-                VBox det = new VBox(3);
-                Label d = PremiumUI.title(
-                        safe(b.getSport()) + " • " + safe(b.getBookingDate()) + " • " + safe(b.getTimeSlot()), 13);
-                d.setWrapText(true);
-                Label s = PremiumUI.small(b.getPlayerCount() + " player(s) • "
-                        + (b.getPaymentStatus() == null ? "PAID" : b.getPaymentStatus().toUpperCase()));
-                det.getChildren().addAll(d, s);
-                HBox.setHgrow(det, Priority.ALWAYS);
-                det.setMaxWidth(Double.MAX_VALUE);
-
-                Label amt = PremiumUI.title("\u20b9" + b.getAmount(), 16);
-                amt.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
-
-                line.getChildren().addAll(player, det, amt);
-                row.getChildren().add(line);
-                list.getChildren().add(row);
+                list.getChildren().add(bookingRow(b));
             }
         }
 
-        card.getChildren().addAll(header, list);
+        card.getChildren().addAll(header, columns, list);
         return card;
     }
 
+    /** The coach's catalog name (matches the "Coach Session • Name" label stored on bookings / waitlists). */
+    private static String coachDisplayName() {
+        com.sport.model.CoachModel.CoachModel me = CoachStats.me();
+        if (me != null && me.getName() != null && !me.getName().trim().isEmpty()) {
+            return me.getName().trim();
+        }
+        return AppSession.getDisplayName();
+    }
+
+    /** One coach-session booking as a single-line table row (same layout as the partner pipeline). */
+    private HBox bookingRow(BookingModel b) {
+        String player = b.getPlayerName() == null || b.getPlayerName().trim().isEmpty() ? "Player" : b.getPlayerName().trim();
+        String pay = b.getPaymentStatus() == null || b.getPaymentStatus().trim().isEmpty()
+                ? "PAID" : b.getPaymentStatus().toUpperCase();
+        String color = pay.contains("UNPAID") ? "#d29922" : "#3fb950";
+
+        VBox who = new VBox(2);
+        who.getChildren().addAll(
+                PremiumUI.cell(player, 14, PremiumUI.TEXT, true),
+                PremiumUI.cell(b.getPlayerEmail() == null ? "" : b.getPlayerEmail(), 11, PremiumUI.MUTED, false));
+
+        VBox det = new VBox(2);
+        det.setMinWidth(0);
+        det.getChildren().addAll(
+                PremiumUI.cell(safe(b.getSport()) + " \u2022 1-on-1 session", 13, PremiumUI.TEXT, true),
+                PremiumUI.cell(safe(b.getBookingDate()) + " \u2022 " + safe(b.getTimeSlot())
+                        + " \u2022 " + b.getPlayerCount() + " player(s)", 11, PremiumUI.MUTED, false));
+        Label w = PremiumUI.cell(safe(b.getBookedAt()), 12, PremiumUI.MUTED, false);
+        String bookingStatus = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+        Label st = PremiumUI.badge(bookingStatus.contains("CANCEL") ? "CANCELLED" : pay,
+                bookingStatus.contains("CANCEL") ? "#f85149" : color);
+        st.setMaxWidth(Double.MAX_VALUE);
+        VBox stBox = new VBox(4, st);
+        javafx.scene.control.Button cancel = com.sport.view.Shared.WaitlistDemandCard.cancelButton(b, "COACH", () -> new CoachSessionsView().run());
+        if (cancel != null) {
+            stBox.getChildren().add(cancel);
+        }
+        Label amt = PremiumUI.cell("\u20b9" + b.getAmount(), 15, "#3fb950", true);
+        amt.setAlignment(Pos.CENTER_RIGHT);
+
+        HBox row = PremiumUI.tableRow(new javafx.scene.Node[]{who, det, w, stBox, amt}, PIPE_COLS);
+        row.setPadding(new Insets(10, 14, 10, 14));
+        row.setStyle("-fx-background-color: " + PremiumUI.SURFACE_2 + "; -fx-background-radius: 10px;"
+                + " -fx-border-color: " + PremiumUI.BORDER + "; -fx-border-radius: 10px;");
+        return row;
+    }
+
     private String safe(String value) {
-        return value == null || value.trim().isEmpty() ? "—" : value;
+        return value == null || value.trim().isEmpty() ? "\u2014" : value.trim();
     }
 
     private VBox weekSessionsCard() {

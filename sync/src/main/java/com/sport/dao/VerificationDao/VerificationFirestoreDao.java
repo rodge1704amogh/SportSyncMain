@@ -58,6 +58,11 @@ public class VerificationFirestoreDao {
         return requests;
     }
 
+    /** Overwrites the whole document (email is the doc ID) - used to persist draft edits and approvals. */
+    public static void update(VerificationModel request) {
+        add(request); // set() with the same doc ID replaces the document
+    }
+
     public static void updateStatus(String email, String status) {
         try {
             Firestore db = FirebaseService.getFirestore();
