@@ -1,0 +1,74 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.sport</groupId>
+    <artifactId>sync</artifactId>
+    <version>1.0.0</version>
+    <name>SportSync</name>
+
+    <properties>
+        <!-- Source files contain UTF-8 characters (₹, →, •, emoji). Without
+             this, machines whose default charset is not UTF-8 (Windows,
+             some CI runners) fail with "unmappable character for encoding". -->
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!-- Single knob for the Java level. 17 is an LTS and matches the JDK
+             this project is built with. -->
+        <maven.compiler.release>17</maven.compiler.release>
+
+        <!-- Latest 17.x line (LTS). Bump here only; every JavaFX module
+             below follows this one property. -->
+        <javafx.version>17.0.20</javafx.version>
+    </properties>
+
+    <dependencies>
+        <!-- JavaFX. javafx-controls pulls in graphics + base transitively,
+             which is everything this project imports today. -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+
+        <!-- Firebase Admin SDK (Firestore). -->
+        <dependency>
+            <groupId>com.google.firebase</groupId>
+            <artifactId>firebase-admin</artifactId>
+            <version>9.10.0</version>
+        </dependency>
+
+        <!-- org.json (used by the Razorpay / AI / weather clients). -->
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20260814</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.14.0</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                    <encoding>${project.build.sourceEncoding}</encoding>
+                </configuration>
+            </plugin>
+
+            <!-- Run with:  mvn javafx:run   (or ./mvnw javafx:run) -->
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>com.sport.Main</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

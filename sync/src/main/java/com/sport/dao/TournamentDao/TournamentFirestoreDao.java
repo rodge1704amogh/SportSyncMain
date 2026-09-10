@@ -58,6 +58,15 @@ public class TournamentFirestoreDao {
     }
 
     public static void closeRegistration(String tournamentId) {
+        setStatus(tournamentId, "CLOSED");
+    }
+
+    /** Writes the whole document (status, deadline, end date, announcement flags). */
+    public static void update(TournamentModel tournament) {
+        add(tournament);
+    }
+
+    public static void setStatus(String tournamentId, String status) {
         try {
             Firestore db = FirebaseService.getFirestore();
 
@@ -65,10 +74,10 @@ public class TournamentFirestoreDao {
                 return;
             }
 
-            db.collection(COLLECTION).document(tournamentId).update("status", "CLOSED").get();
+            db.collection(COLLECTION).document(tournamentId).update("status", status).get();
 
         } catch (Exception e) {
-            System.out.println("Firestore close tournament registration failed: " + e.getMessage());
+            System.out.println("Firestore tournament status update failed: " + e.getMessage());
         }
     }
 }

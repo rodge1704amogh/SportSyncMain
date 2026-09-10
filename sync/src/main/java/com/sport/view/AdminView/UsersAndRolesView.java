@@ -139,7 +139,7 @@ public class UsersAndRolesView extends BorderPane {
         int admins = 0;
 
         try {
-            for (PlayerModel player : PlayerController.getAllPlayers()) {
+            for (PlayerModel player : com.sport.util.Recency.newestFirstById(PlayerController.getAllPlayers(), PlayerModel::getId)) {
                 rows.add(new UserRow(player.getName(), player.getEmail(), "PLAYER",
                         "Prefers " + (player.getPreferredSport() == null ? "-" : player.getPreferredSport())));
                 players++;
@@ -148,7 +148,7 @@ public class UsersAndRolesView extends BorderPane {
         }
 
         try {
-            for (CoachModel coach : CoachController.getAllCoaches()) {
+            for (CoachModel coach : com.sport.util.Recency.newestFirstById(CoachController.getAllCoaches(), CoachModel::getId)) {
                 rows.add(new UserRow(coach.getName(), coach.getEmail(), "COACH",
                         coach.getSport() + " - " + coach.getLocation() + " - " + coach.getRating() + " stars"));
                 coaches++;
@@ -157,7 +157,7 @@ public class UsersAndRolesView extends BorderPane {
         }
 
         try {
-            for (BusinessModel business : BusinessController.getAllBusinesses()) {
+            for (BusinessModel business : com.sport.util.Recency.newestFirstById(BusinessController.getAllBusinesses(), BusinessModel::getId)) {
                 rows.add(new UserRow(business.getOwnerName(), business.getEmail(), "PARTNER",
                         business.getBusinessName() + " - " + business.getVenueCount() + " venue(s)"));
                 partners++;
@@ -166,7 +166,7 @@ public class UsersAndRolesView extends BorderPane {
         }
 
         try {
-            for (AdminModel admin : AdminController.getAllAdmins()) {
+            for (AdminModel admin : com.sport.util.Recency.latestInsertedFirst(AdminController.getAllAdmins())) {
                 String name = admin.getName() != null && !admin.getName().trim().isEmpty() ? admin.getName() : admin.getUsername();
                 String email = admin.getEmail() != null && !admin.getEmail().trim().isEmpty() ? admin.getEmail() : admin.getUsername();
                 rows.add(new UserRow(name, email, "ADMIN", "Platform operations"));

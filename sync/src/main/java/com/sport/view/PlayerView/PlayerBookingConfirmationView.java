@@ -10,7 +10,6 @@ import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
@@ -46,22 +45,25 @@ public class PlayerBookingConfirmationView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(passCard(), nextStepsCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(statusCard(), actionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new PlayerBookingConfirmationView(booking).run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - Booking Confirmed");
     }
 
@@ -78,27 +80,49 @@ public class PlayerBookingConfirmationView implements Runnable {
         check.setFont(Font.font("Segoe UI", FontWeight.BOLD, 28));
         check.setStyle("-fx-background-color: #238636; -fx-text-fill: white; -fx-background-radius: 30px;");
 
+        // Tournament entry fee? The pass is a team entry, not a venue slot.
+        com.sport.model.TournamentModel.TournamentRegistrationModel entry =
+                com.sport.controller.TournamentController.TournamentController.registrationForBooking(booking.getBookingId());
+
         VBox headText = new VBox(4);
         headText.getChildren().addAll(
-                PremiumUI.title("Booking confirmed!", 30),
-                PremiumUI.small("Your slot is locked. Show this pass at the venue counter.")
+                PremiumUI.title(entry != null ? "Team entry confirmed!" : "Booking confirmed!", 30),
+                PremiumUI.small(entry != null
+                        ? "Team " + entry.getTeamName() + " is in. Show this pass to the organizer on match day."
+                        : "Your slot is locked. Show this pass at the venue counter.")
         );
 
         head.getChildren().addAll(check, headText);
 
-        Label idLabel = PremiumUI.title(booking.getBookingId(), 26);
+        Label idLabel = PremiumUI.title(entry != null ? entry.getRegistrationId() : booking.getBookingId(), 26);
         idLabel.setStyle("-fx-text-fill: #58a6ff; -fx-letter-spacing: 2px;");
-        Label idCaption = PremiumUI.small("BOOKING ID • SPORTSYNC DIGITAL PASS");
+        Label idCaption = PremiumUI.small(entry != null
+                ? "ENTRY ID • SPORTSYNC TEAM PASS • payment ref " + booking.getBookingId()
+                : "BOOKING ID • SPORTSYNC DIGITAL PASS");
 
         card.getChildren().addAll(head, idLabel, idCaption);
+        if (entry != null) {
+            card.getChildren().addAll(
+                    detailRow("Tournament", safe(entry.getTournamentName())),
+                    detailRow("Team", safe(entry.getTeamName())
+                            + (entry.getTeamSize() > 0 ? " (" + entry.getTeamSize() + " players)" : "")),
+                    detailRow("Entry status", safe(entry.getStatus()).replace('_', ' ')));
+        }
         card.getChildren().addAll(
-                detailRow("Venue", safe(booking.getVenueName())),
+                detailRow(entry != null ? "Hosted at" : "Venue",
+                        entry != null ? safe(hostVenue(entry)) : safe(booking.getVenueName())),
                 detailRow("Sport", safe(booking.getSport())),
                 detailRow("Date", safe(booking.getBookingDate())),
-                detailRow("Time slot", safe(booking.getTimeSlot())),
-                detailRow("Duration", booking.getDurationHours() + " hour(s)"),
-                detailRow("Players", String.valueOf(booking.getPlayerCount()))
+                detailRow(entry != null ? "Reporting time" : "Time slot", safe(booking.getTimeSlot()))
         );
+        if (entry == null) {
+            // slot bookings only - a team entry has no hourly duration / head-count booking
+            card.getChildren().addAll(
+                    detailRow("Duration", booking.getDurationHours() + " hour(s)"),
+                    detailRow("Players", String.valueOf(booking.getPlayerCount())));
+        } else {
+            card.getChildren().add(detailRow("Organizer", safe(organizerOf(entry))));
+        }
 
         return card;
     }
@@ -122,6 +146,18 @@ public class PlayerBookingConfirmationView implements Runnable {
         return row;
     }
 
+    private String organizerOf(com.sport.model.TournamentModel.TournamentRegistrationModel entry) {
+        com.sport.model.TournamentModel.TournamentModel t =
+                com.sport.controller.TournamentController.TournamentController.getById(entry.getTournamentId());
+        return t == null ? "" : t.getOrganizerName();
+    }
+
+    private String hostVenue(com.sport.model.TournamentModel.TournamentRegistrationModel entry) {
+        com.sport.model.TournamentModel.TournamentModel t =
+                com.sport.controller.TournamentController.TournamentController.getById(entry.getTournamentId());
+        return t == null ? booking.getVenueName().replaceFirst("^Tournament - ", "") : t.getVenue();
+    }
+
     private VBox statusCard() {
         VBox card = PremiumUI.card();
 
@@ -133,15 +169,40 @@ public class PlayerBookingConfirmationView implements Runnable {
         String payment = booking.getPaymentStatus() == null ? "PENDING" : booking.getPaymentStatus().toUpperCase();
         String paymentColor = "PAID".equals(payment) ? "#3fb950" : "#d29922";
         String status = booking.getStatus() == null ? "PENDING" : booking.getStatus().toUpperCase();
+        String statusColor = status.contains("CANCEL") ? "#f85149" : status.contains("PENDING") ? "#d29922" : "#3fb950";
 
         card.getChildren().addAll(
                 title,
                 amount,
-                PremiumUI.badge(status, "#3fb950"),
-                PremiumUI.badge(payment + " • DEMO GATEWAY", paymentColor)
+                PremiumUI.badge(status, statusColor),
+                PremiumUI.badge(payment.replace('_', ' ') + " \u2022 SECURE CHECKOUT", paymentColor)
         );
 
+        // Delivery of the pass: live status of the e-mail (sent / sending / failed / e-mail off).
+        Label mail = PremiumUI.small(mailLine());
+        mail.setWrapText(true);
+        mail.setId("pass-mail-status");
+        card.getChildren().add(mail);
+        if (com.sport.dao.EmailDao.EmailApiClient.isConfigured()) {
+            // The e-mail goes out on a background thread - poll a few times so the line settles to SENT/FAILED.
+            javafx.animation.Timeline poll = new javafx.animation.Timeline(
+                    new javafx.animation.KeyFrame(javafx.util.Duration.seconds(1.5), ev -> {
+                        if (mail.getScene() == null) {
+                            return;
+                        }
+                        mail.setText(mailLine());
+                    }));
+            poll.setCycleCount(10);
+            poll.play();
+        }
+
         return card;
+    }
+
+    private String mailLine() {
+        String to = booking.getPlayerEmail() == null || !booking.getPlayerEmail().contains("@") ? "" : " to " + booking.getPlayerEmail();
+        return "In-app pass posted to your notifications \u2022 "
+                + com.sport.controller.NotificationController.NotificationController.passMailLabel(booking.getBookingId()) + to + ".";
     }
 
     private VBox nextStepsCard() {

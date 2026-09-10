@@ -1,0 +1,704 @@
+package com.sport.view.Shared;
+
+import com.sport.controller.TournamentController.TournamentController;
+import com.sport.model.TournamentModel.TournamentModel;
+import com.sport.view.BusinessView.PartnerMainLayout;
+import com.sport.view.CoachView.CoachMainLayout;
+import com.sport.view.Homepage.Footer;
+import com.sport.view.Homepage.Homepage;
+import com.sport.view.Homepage.Navbar;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+import java.util.ArrayList;
+import java.util.function.Consumer;
+
+public class TournamentOrganizerView extends VBox implements Runnable {
+
+    private static final String[] FORMATS = {"Knockout", "Round Robin", "Groups + Knockout"};
+    private static final String[] SLOTS = {"Morning 9 AM", "Afternoon 2 PM", "Evening 7 PM"};
+    private static final String[] TEAM_OPTIONS = {"4", "8", "16", "32"};
+    private static final String[] FEES = {"Free", "₹200", "₹500", "₹1,000", "Custom"};
+
+    private final String role;
+    private final String accent;
+
+    /** Sports / venues are read from the live catalog for THIS organizer (partners: only their own venue). */
+    private final String[] sports;
+    private final String[] venues;
+
+    private String selectedSport;
+    private String selectedFormat = FORMATS[0];
+    private String selectedVenue;
+    private String selectedSlot = SLOTS[0];
+    private String selectedTeams = TEAM_OPTIONS[1];
+    private String selectedFee = FEES[0];
+
+    private final TextField nameField = new TextField();
+    private final javafx.scene.control.DatePicker datePicker = new javafx.scene.control.DatePicker();
+    private final TextField customFeeField = new TextField();
+    private final TextField prizesField = new TextField();
+    private final Label liveStatus = PremiumUI.small("");
+    private javafx.animation.Timeline livePoll;
+    private String lastFingerprint;
+
+    private final HBox statsBox = new HBox(16);
+    private VBox myBox;
+    private VBox communityBox;
+
+    public TournamentOrganizerView(String role) {
+        this.role = role == null ? "PLAYER" : role.toUpperCase();
+        this.accent = "PARTNER".equals(this.role) ? "#d29922" : ("COACH".equals(this.role) ? "#a371f7" : "#58a6ff");
+        java.util.List<String> sportList = TournamentController.sportOptions();
+        this.sports = sportList.isEmpty() ? new String[]{"Multi-sport"} : sportList.toArray(new String[0]);
+        this.selectedSport = this.sports[0];
+        java.util.List<String> venueList = TournamentController.venueOptionsFor(this.role, AppSession.getEmail());
+        this.venues = venueList.toArray(new String[0]);
+        this.selectedVenue = this.venues.length == 0 ? null : this.venues[0];
+
+        setSpacing(24);
+        setPadding(new Insets(28, 40, 40, 40));
+        setStyle("-fx-background-color: " + PremiumUI.BG + ";");
+
+        statsBox.getChildren().addAll(
+                PremiumUI.statCard("—", "Your tournaments", PremiumUI.BLUE),
+                PremiumUI.statCard("—", "Open for entry", PremiumUI.GREEN),
+                PremiumUI.statCard("—", "Team slots hosted", PremiumUI.PURPLE),
+                PremiumUI.statCard("—", "On the network", PremiumUI.GOLD)
+        );
+
+        myBox = new VBox(12);
+        communityBox = new VBox(12);
+
+        VBox myCard = PremiumUI.card();
+        HBox myHeader = PremiumUI.sectionHeader("Your tournaments", "Refresh →", this::reloadAsync);
+        liveStatus.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        myHeader.getChildren().add(1, liveStatus);
+        myCard.getChildren().addAll(myHeader, myBox);
+
+        VBox communityCard = PremiumUI.card();
+        communityCard.getChildren().addAll(
+                PremiumUI.sectionHeader("Community tournaments", null, null),
+                communityBox);
+
+        getChildren().add(headerRow());
+        getChildren().add(hero());
+        getChildren().add(statsBox);
+
+        HBox body = new HBox(22);
+        body.setAlignment(Pos.TOP_LEFT);
+
+        VBox left = new VBox(20);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
+        left.getChildren().addAll(formCard(), myCard);
+
+        VBox right = new VBox(20);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
+        right.getChildren().addAll(checklistCard(), communityCard, quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
+
+        body.getChildren().addAll(left, right);
+        getChildren().add(body);
+
+        reloadAsync();
+        startLivePolling();
+    }
+
+    /**
+     * Keeps this page current without a manual refresh: every few seconds the
+     * tournament/registration fingerprint is compared off the FX thread and the
+     * lists are rebuilt only when something changed (a new team, a cancelled cup,
+     * a sign-up from another console). Stops when the page leaves the scene.
+     */
+    private void startLivePolling() {
+        int seconds = Math.max(1, Integer.getInteger("sportsync.live.seconds", 5));
+        livePoll = new javafx.animation.Timeline(new javafx.animation.KeyFrame(
+                javafx.util.Duration.seconds(seconds), e -> pollOnce()));
+        livePoll.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        livePoll.play();
+        sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (newScene == null && livePoll != null) {
+                livePoll.stop();
+            }
+        });
+    }
+
+    private void pollOnce() {
+        if (getScene() == null) {
+            return;
+        }
+        new Thread(() -> {
+            String fp;
+            try {
+                fp = tournamentFingerprint();
+            } catch (Exception e) {
+                return;
+            }
+            Platform.runLater(() -> {
+                if (lastFingerprint != null && !lastFingerprint.equals(fp)) {
+                    reloadAsync();
+                    liveStatus.setText("live \u2022 updated " + java.time.LocalTime.now()
+                            .format(java.time.format.DateTimeFormatter.ofPattern("hh:mm:ss a")));
+                    liveStatus.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 11px;");
+                }
+                lastFingerprint = fp;
+            });
+        }, "tournament-live").start();
+    }
+
+    /** Cheap digest of tournaments + registrations (ids, statuses). */
+    static String tournamentFingerprint() {
+        TournamentController.Board b = TournamentController.board();
+        StringBuilder sb = new StringBuilder();
+        for (TournamentModel t : b.tournaments) {
+            sb.append(t.getTournamentId()).append(':').append(t.getStatus()).append(':').append(t.getMaxTeams()).append(';');
+        }
+        sb.append('|');
+        for (com.sport.model.TournamentModel.TournamentRegistrationModel r : b.registrations) {
+            sb.append(r.getRegistrationId()).append(':').append(r.getStatus()).append(';');
+        }
+        return sb.toString();
+    }
+
+    @Override
+    public void run() {
+        if ("PARTNER".equals(role)) {
+            new PartnerMainLayout("TOURNAMENTS").run();
+        } else if ("COACH".equals(role)) {
+            new CoachMainLayout("TOURNAMENTS").run();
+        } else {
+            if (!AuthGuard.requirePlayerAccess()) {
+                return;
+            }
+
+            BorderPane root = new BorderPane();
+            PageRegistry.showing(() -> new TournamentOrganizerView(role).run(), false);
+            root.setTop(Navbar.getNavbar());
+            root.setCenter(PremiumUI.scroll(this));
+            root.setBottom(Footer.getFooter());
+
+            Homepage.show(root);
+            Homepage.mystage.setTitle("SportSync - Organize Tournament");
+        }
+    }
+
+    private String[] venueOptions() {
+        return venues;
+    }
+
+    private HBox headerRow() {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        Button back;
+        if ("PARTNER".equals(role)) {
+            back = PremiumUI.ghostButton("← Partner Console");
+            back.setOnAction(e -> new PartnerMainLayout().run());
+        } else if ("COACH".equals(role)) {
+            back = PremiumUI.ghostButton("← Coach Console");
+            back.setOnAction(e -> new CoachMainLayout().run());
+        } else {
+            back = PremiumUI.ghostButton(PlayerNavigation.backLabel());
+            back.setOnAction(e -> PlayerNavigation.goBack());
+        }
+
+        Label session = PremiumUI.badge(role + " SESSION • " + AppSession.getDisplayName().toUpperCase(), accent);
+
+        row.getChildren().addAll(back, PremiumUI.spacer(), session);
+        return row;
+    }
+
+    private VBox hero() {
+        VBox hero = PremiumUI.glassCard();
+        hero.setPadding(new Insets(26));
+
+        String roleBadge = "PARTNER".equals(role) ? "VENUE-HOSTED"
+                : ("COACH".equals(role) ? "COACH-ORGANIZED" : "PLAYER-ORGANIZED");
+
+        String subtitleText;
+        if ("PARTNER".equals(role)) {
+            subtitleText = "Fill your venue on slow days — host a cup, publish it to thousands of SportSync players and watch the slots fill up.";
+        } else if ("COACH".equals(role)) {
+            subtitleText = "Give your athletes real match pressure — organize a squad cup, publish it to the network and track every team from your console.";
+        } else {
+            subtitleText = "Squad up and host your own cup — pick a venue, set the rules and publish it to the whole SportSync network in minutes.";
+        }
+
+        HBox badges = new HBox(9);
+        badges.getChildren().addAll(
+                PremiumUI.badge("ORGANIZE TOURNAMENT", accent),
+                PremiumUI.badge(roleBadge, PremiumUI.BLUE),
+                PremiumUI.badge("PUBLISHES LIVE TO SPORTSYNC", PremiumUI.GREEN)
+        );
+
+        hero.getChildren().addAll(
+                badges,
+                PremiumUI.title("Host a tournament your way", 32),
+                PremiumUI.subtitle(subtitleText)
+        );
+        return hero;
+    }
+
+    private VBox formCard() {
+        VBox card = PremiumUI.card();
+
+        card.getChildren().add(PremiumUI.title("Create a tournament", 20));
+
+        card.getChildren().add(PremiumUI.small("1. Tournament name"));
+        styleField(nameField, "e.g. Monsoon Box Cricket Cup");
+        card.getChildren().add(nameField);
+
+        card.getChildren().add(PremiumUI.small("2. Sport (sports listed on the network)"));
+        card.getChildren().add(chipRow(sports, text -> selectedSport = text));
+
+        card.getChildren().add(PremiumUI.small("3. Format"));
+        card.getChildren().add(chipRow(FORMATS, text -> selectedFormat = text));
+
+        card.getChildren().add(PremiumUI.small("PARTNER".equals(role) ? "4. Venue (your listed venue)" : "4. Venue (verified venues on SportSync)"));
+        if (venues.length == 0) {
+            Label none = PremiumUI.small("PARTNER".equals(role)
+                    ? "Your venue isn't listed yet - it appears here once the admin approves your application."
+                    : "No venues are listed yet.");
+            none.setStyle("-fx-text-fill: #d29922; -fx-font-size: 12px;");
+            none.setWrapText(true);
+            card.getChildren().add(none);
+        } else {
+            card.getChildren().add(chipRow(venueOptions(), text -> selectedVenue = text));
+        }
+
+        card.getChildren().add(PremiumUI.small("5. Date"));
+        datePicker.setPromptText("Pick the tournament date");
+        datePicker.setMaxWidth(Double.MAX_VALUE);
+        datePicker.setDayCellFactory(dp -> new javafx.scene.control.DateCell() {
+            @Override
+            public void updateItem(java.time.LocalDate item, boolean empty) {
+                super.updateItem(item, empty);
+                setDisable(empty || item.isBefore(java.time.LocalDate.now()));
+            }
+        });
+        card.getChildren().add(datePicker);
+        card.getChildren().add(chipRow(SLOTS, text -> selectedSlot = text));
+
+        card.getChildren().add(PremiumUI.small("6. Team slots"));
+        card.getChildren().add(chipRow(TEAM_OPTIONS, text -> selectedTeams = text));
+
+        card.getChildren().add(PremiumUI.small("7. Entry fee per team"));
+        styleField(customFeeField, "Custom fee in \u20B9, e.g. 750");
+        customFeeField.setVisible(false);
+        customFeeField.setManaged(false);
+        card.getChildren().add(chipRow(FEES, text -> {
+            selectedFee = text;
+            boolean custom = "Custom".equals(text);
+            customFeeField.setVisible(custom);
+            customFeeField.setManaged(custom);
+        }));
+        card.getChildren().add(customFeeField);
+
+        card.getChildren().add(PremiumUI.small("8. Prizes (optional)"));
+        styleField(prizesField, "e.g. Winner ₹5,000 + trophy • Runner-up ₹2,000");
+        card.getChildren().add(prizesField);
+
+        Label msg = PremiumUI.small("");
+
+        Button publish = PremiumUI.primaryButton("🎯 Publish Tournament");
+        publish.setOnAction(e -> {
+            String name = nameField.getText() == null ? "" : nameField.getText().trim();
+            java.time.LocalDate day = datePicker.getValue();
+            String date = day == null ? (datePicker.getEditor().getText() == null ? "" : datePicker.getEditor().getText().trim())
+                    : TournamentController.formatDate(day);
+            String fee = "Custom".equals(selectedFee)
+                    ? (customFeeField.getText() == null ? "" : customFeeField.getText().trim()) : selectedFee;
+
+            if (name.isEmpty()) {
+                msg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                msg.setText("Give your tournament a name first.");
+                return;
+            }
+            if (date.isEmpty()) {
+                msg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                msg.setText("Pick the tournament date.");
+                return;
+            }
+            if ("Custom".equals(selectedFee) && TournamentController.feeRupees(fee) <= 0) {
+                msg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                msg.setText("Enter the custom entry fee in rupees (or choose Free).");
+                return;
+            }
+
+            publish.setDisable(true);
+            msg.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+            msg.setText("Publishing to the SportSync network...");
+
+            final String finalFee = fee;
+            new Thread(() -> {
+                try {
+                    TournamentController.Outcome<TournamentModel> result = TournamentController.publish(
+                            AppSession.getEmail(), AppSession.getDisplayName(), role,
+                            name, selectedSport, selectedFormat, selectedVenue,
+                            date, selectedSlot, Integer.parseInt(selectedTeams),
+                            finalFee, prizesField.getText());
+
+                    Platform.runLater(() -> {
+                        publish.setDisable(false);
+
+                        if (!result.ok()) {
+                            msg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                            msg.setText(result.error);
+                            return;
+                        }
+                        TournamentModel tournament = result.value;
+
+                        nameField.clear();
+                        datePicker.setValue(null);
+                        customFeeField.clear();
+                        prizesField.clear();
+                        msg.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+                        msg.setText("Published! Tournament ID: " + tournament.getTournamentId());
+                        reloadAsync();
+
+                        Alert done = new Alert(Alert.AlertType.INFORMATION);
+                        AppTheme.own(done);
+                        done.setTitle("Tournament Published");
+                        done.setHeaderText(tournament.getName() + " is live");
+                        done.setContentText("ID: " + tournament.getTournamentId()
+                                + "\nVenue: " + tournament.getVenue()
+                                + "\nDate: " + tournament.getDate() + " • " + tournament.getSlot()
+                                + "\nEntry: " + tournament.getEntryFee() + " • " + tournament.getMaxTeams() + " team slots"
+                                + "\n\nEvery player, coach and partner console has been notified; teams can register now.");
+                        done.showAndWait();
+                    });
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                    Platform.runLater(() -> {
+                        publish.setDisable(false);
+                        msg.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                        msg.setText("Something went wrong: " + ex.getMessage());
+                    });
+                }
+            }).start();
+        });
+
+        card.getChildren().addAll(publish, msg);
+        return card;
+    }
+
+    private void styleField(TextField field, String prompt) {
+        field.setPromptText(prompt);
+        field.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+                + " -fx-border-color: #30363d; -fx-background-radius: 8; -fx-border-radius: 8;"
+                + " -fx-padding: 9 12 9 12; -fx-prompt-text-fill: #8b949e; -fx-font-size: 13px;");
+    }
+
+    private FlowPane chipRow(String[] options, Consumer<String> onSelect) {
+        FlowPane chips = new FlowPane(8, 8);
+        ToggleGroup group = new ToggleGroup();
+
+        for (int i = 0; i < options.length; i++) {
+            String text = options[i];
+            ToggleButton chip = new ToggleButton(text);
+            chip.setToggleGroup(group);
+            styleChip(chip, i == 0);
+            if (i == 0) {
+                group.selectToggle(chip);
+            }
+
+            chip.setOnAction(e -> {
+                for (javafx.scene.Node node : chips.getChildren()) {
+                    if (node instanceof ToggleButton) {
+                        styleChip((ToggleButton) node, node == chip);
+                    }
+                }
+                onSelect.accept(text);
+            });
+
+            chips.getChildren().add(chip);
+        }
+
+        return chips;
+    }
+
+    private void styleChip(ToggleButton chip, boolean selected) {
+        if (selected) {
+            chip.setStyle("-fx-background-color: " + accent + "; -fx-text-fill: white;"
+                    + " -fx-background-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-font-weight: bold;");
+        } else {
+            chip.setStyle("-fx-background-color: #161b22; -fx-text-fill: #c9d1d9;"
+                    + " -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14;"
+                    + " -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
+        }
+    }
+
+    private VBox checklistCard() {
+        VBox card = PremiumUI.card();
+
+        Label title = PremiumUI.title("Organizer Checklist", 20);
+
+        card.getChildren().addAll(
+                title,
+                checklistRow("Venue & slots confirmed with the host", "#3fb950"),
+                checklistRow("Referees / umpires arranged", "#d29922"),
+                checklistRow("Prizes & trophies ordered", "#d29922"),
+                checklistRow("Fixtures publish once entry closes", "#58a6ff")
+        );
+
+        return card;
+    }
+
+    private HBox checklistRow(String text, String color) {
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(10));
+        row.setStyle(
+                "-fx-background-color: #161b22;" +
+                "-fx-border-color: #30363d;" +
+                "-fx-background-radius: 10px;" +
+                "-fx-border-radius: 10px;"
+        );
+
+        Label dot = new Label("●");
+        dot.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 13px;");
+        Label t = PremiumUI.small(text);
+        t.setWrapText(true);
+
+        row.getChildren().addAll(dot, t);
+        return row;
+    }
+
+    private VBox quickActionsCard() {
+        VBox card = PremiumUI.card();
+        Label title = PremiumUI.title("Quick Actions", 20);
+        card.getChildren().add(title);
+
+        if ("PARTNER".equals(role)) {
+            Button dash = actionButton("Partner Dashboard");
+            dash.setOnAction(e -> new com.sport.view.BusinessView.PartnerDashboardView().run());
+            Button venues = actionButton("Venue Manager");
+            venues.setOnAction(e -> new com.sport.view.BusinessView.PartnerVenuesView().run());
+            Button help = actionButton("Help & Support");
+            help.setOnAction(e -> new HelpSupportView("PARTNER").run());
+            card.getChildren().addAll(dash, venues, help);
+        } else if ("COACH".equals(role)) {
+            Button dash = actionButton("Coach Dashboard");
+            dash.setOnAction(e -> new com.sport.view.CoachView.CoachDashboardView().run());
+            Button sessions = actionButton("Session Center");
+            sessions.setOnAction(e -> new com.sport.view.CoachView.CoachSessionsView().run());
+            Button help = actionButton("Help & Support");
+            help.setOnAction(e -> new HelpSupportView("COACH").run());
+            card.getChildren().addAll(dash, sessions, help);
+        } else {
+            Button browse = actionButton("Browse Tournaments");
+            browse.setOnAction(e -> new com.sport.view.Homepage.TournamentsView().run());
+            Button explore = actionButton("Explore Venues");
+            explore.setOnAction(e -> new com.sport.view.Homepage.ExploreView().run());
+            Button help = actionButton("Help & Support");
+            help.setOnAction(e -> new com.sport.view.PlayerView.SupportView().run());
+            card.getChildren().addAll(browse, explore, help);
+        }
+
+        return card;
+    }
+
+    private Button actionButton(String text) {
+        Button button = PremiumUI.ghostButton(text + " →");
+        button.setMaxWidth(Double.MAX_VALUE);
+        return button;
+    }
+
+    private void reloadAsync() {
+        new Thread(() -> {
+            try {
+                TournamentController.Board board = TournamentController.board();
+                Platform.runLater(() -> populate(board));
+            } catch (Exception e) {
+                System.out.println("Tournament refresh failed: " + e.getMessage());
+            }
+        }, "tournament-reload").start();
+    }
+
+    private void populate(TournamentController.Board board) {
+        ArrayList<TournamentModel> mine = board.byOrganizer(AppSession.getEmail());
+        ArrayList<TournamentModel> all = board.tournaments;
+        int open = 0;
+        int capacity = 0;
+        for (TournamentModel tournament : mine) {
+            if ("OPEN".equals(board.effectiveStatus(tournament))) {
+                open++;
+            }
+            capacity += tournament.getMaxTeams();
+        }
+        int teams = board.teamsAcross(mine);
+
+        statsBox.getChildren().setAll(
+                PremiumUI.statCard(String.valueOf(mine.size()), "Your tournaments", PremiumUI.BLUE),
+                PremiumUI.statCard(String.valueOf(open), "Open for entry", PremiumUI.GREEN),
+                PremiumUI.statCard(teams + " / " + capacity, "Teams registered / slots", PremiumUI.PURPLE),
+                PremiumUI.statCard(String.valueOf(all.size()), "On the network", PremiumUI.GOLD)
+        );
+
+        myBox.getChildren().clear();
+        if (mine.isEmpty()) {
+            myBox.getChildren().add(PremiumUI.subtitle("No tournaments yet — publish your first one from the form above."));
+        } else {
+            for (TournamentModel tournament : mine) {
+                myBox.getChildren().add(myTournamentRow(tournament, board));
+            }
+        }
+
+        communityBox.getChildren().clear();
+        if (all.isEmpty()) {
+            communityBox.getChildren().add(PremiumUI.subtitle("No tournaments on the network yet — be the first to organize one."));
+        } else {
+            int shown = 0;
+            for (TournamentModel tournament : all) {
+                if (shown >= 6) {
+                    break;
+                }
+                communityBox.getChildren().add(communityRow(tournament, board));
+                shown++;
+            }
+        }
+    }
+
+    public static String statusColor(String effective) {
+        switch (effective) {
+            case "OPEN": return "#3fb950";
+            case "FULL": return "#d29922";
+            case "CANCELLED": return "#f85149";
+            default: return "#8b949e"; // CLOSED, PAST
+        }
+    }
+
+    private VBox myTournamentRow(TournamentModel tournament, TournamentController.Board board) {
+        VBox row = PremiumUI.card();
+        row.setPadding(new Insets(12));
+
+        HBox line = new HBox(12);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        int in = board.teamsIn(tournament.getTournamentId());
+        int left = board.seatsLeft(tournament);
+        String effective = board.effectiveStatus(tournament);
+
+        VBox info = new VBox(4);
+        info.getChildren().addAll(
+                PremiumUI.title(tournament.getName(), 15),
+                PremiumUI.small(tournament.getSport() + " • " + tournament.getFormat() + " • " + tournament.getVenue()),
+                PremiumUI.small(tournament.getDate() + " • " + tournament.getSlot()
+                        + " • Entry " + tournament.getEntryFee()
+                        + " • " + in + " of " + tournament.getMaxTeams() + " teams in"
+                        + (left > 0 ? " (" + left + " open)" : " (full)"))
+        );
+        if (tournament.getPrizes() != null && !tournament.getPrizes().isEmpty()) {
+            info.getChildren().add(PremiumUI.small("🏆 " + tournament.getPrizes()));
+        }
+
+        // Live roster - the actual teams that registered (with payment state).
+        ArrayList<com.sport.model.TournamentModel.TournamentRegistrationModel> regs =
+                board.registrationsFor(tournament.getTournamentId());
+        if (!regs.isEmpty()) {
+            FlowPane roster = new FlowPane(6, 6);
+            for (com.sport.model.TournamentModel.TournamentRegistrationModel r : regs) {
+                String st = r.getStatus() == null ? "" : r.getStatus().toUpperCase();
+                String color = st.equals("CONFIRMED") ? "#3fb950" : st.equals("PENDING_PAYMENT") ? "#d29922" : "#8b949e";
+                String text = r.getTeamName() + (st.equals("CONFIRMED") ? "" : " • " + st.replace('_', ' '));
+                roster.getChildren().add(PremiumUI.badge(text, color));
+            }
+            info.getChildren().add(roster);
+        }
+
+        VBox right = new VBox(8);
+        right.setAlignment(Pos.CENTER_RIGHT);
+        right.getChildren().add(PremiumUI.badge(effective + " • " + tournament.getTournamentId(), statusColor(effective)));
+
+        String stored = tournament.getStatus() == null ? "OPEN" : tournament.getStatus().toUpperCase();
+        if (!"CANCELLED".equals(stored) && !"PAST".equals(effective)) {
+            if ("CLOSED".equals(stored)) {
+                Button reopen = PremiumUI.ghostButton("Reopen Entry");
+                reopen.setOnAction(e -> {
+                    TournamentController.reopenRegistration(tournament.getTournamentId(), AppSession.getEmail());
+                    reloadAsync();
+                });
+                right.getChildren().add(reopen);
+            } else {
+                Button close = PremiumUI.ghostButton("Close Entry");
+                close.setOnAction(e -> {
+                    TournamentController.closeRegistration(tournament.getTournamentId());
+                    reloadAsync();
+                });
+                right.getChildren().add(close);
+            }
+            Button cancel = PremiumUI.ghostButton("Cancel Tournament");
+            cancel.setStyle(cancel.getStyle() + "-fx-text-fill: #f85149;");
+            cancel.setOnAction(e -> {
+                Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+                AppTheme.own(confirm);
+                confirm.setTitle("Cancel tournament");
+                confirm.setHeaderText("Cancel " + tournament.getName() + "?");
+                confirm.setContentText(in + " registered team" + (in == 1 ? "" : "s") + " will be withdrawn and notified"
+                        + (TournamentController.feeRupees(tournament.getEntryFee()) > 0 ? "; paid entry fees are marked for refund." : ".")
+                        + "\nThis cannot be undone.");
+                java.util.Optional<javafx.scene.control.ButtonType> answer = confirm.showAndWait();
+                if (answer.isPresent() && answer.get() == javafx.scene.control.ButtonType.OK) {
+                    TournamentController.cancelTournament(tournament.getTournamentId(), AppSession.getEmail());
+                    reloadAsync();
+                }
+            });
+            right.getChildren().add(cancel);
+        }
+
+        line.getChildren().addAll(info, PremiumUI.spacer(), right);
+        row.getChildren().add(line);
+        return row;
+    }
+
+    private VBox communityRow(TournamentModel tournament, TournamentController.Board board) {
+        VBox row = PremiumUI.card();
+        row.setPadding(new Insets(10));
+
+        HBox line = new HBox(10);
+        line.setAlignment(Pos.CENTER_LEFT);
+
+        VBox info = new VBox(3);
+        boolean own = tournament.getOrganizerEmail() != null
+                && tournament.getOrganizerEmail().equalsIgnoreCase(AppSession.getEmail());
+        String suffix = own ? "  (you)" : "";
+        String effective = board.effectiveStatus(tournament);
+        int left = board.seatsLeft(tournament);
+
+        Label name = PremiumUI.title(tournament.getName() + suffix, 14);
+        name.setWrapText(true);
+        Label who = PremiumUI.small("By " + tournament.getOrganizerName() + " • " + tournament.getVenue());
+        who.setWrapText(true);
+        Label when = PremiumUI.small(tournament.getDate() + " • " + (effective.equals("OPEN")
+                ? left + " of " + tournament.getMaxTeams() + " team slots open • Entry " + tournament.getEntryFee()
+                : effective.charAt(0) + effective.substring(1).toLowerCase() + " • "
+                + board.teamsIn(tournament.getTournamentId()) + " team(s) registered"));
+        when.setWrapText(true);
+        info.getChildren().addAll(name, who, when);
+        HBox.setHgrow(info, Priority.ALWAYS);
+
+        String organizerRole = tournament.getOrganizerRole() == null ? "PLAYER" : tournament.getOrganizerRole();
+        String roleColor = "PARTNER".equalsIgnoreCase(organizerRole) ? "#d29922"
+                : ("COACH".equalsIgnoreCase(organizerRole) ? "#a371f7" : "#58a6ff");
+
+        // badges on their own row so narrow console columns never squeeze the text into a tall sliver
+        HBox badges = new HBox(6, PremiumUI.badge(organizerRole, roleColor), PremiumUI.badge(effective, statusColor(effective)));
+        badges.setAlignment(Pos.CENTER_LEFT);
+        line.getChildren().add(info);
+        row.getChildren().addAll(line, badges);
+        return row;
+    }
+}

@@ -32,6 +32,53 @@ public class BusinessController {
         BusinessDao.add(business);
     }
 
+    /**
+     * Applies admin-approved onboarding edits to the live business account
+     * (matched by email) in every store it lives in. Blank / null values keep
+     * the current one. Same in-place pattern as CoachController.
+     * @return true if at least one record was updated.
+     */
+    public static boolean applyApprovedEdits(String email, String businessName, String phone,
+                                             String locationUrl, java.util.List<String> photos) {
+        if (email == null || email.trim().isEmpty()) {
+            return false;
+        }
+        boolean updated = false;
+        for (BusinessModel b : getAllBusinesses()) {
+            if (b.getEmail() != null && b.getEmail().equalsIgnoreCase(email.trim())) {
+                applyTo(b, businessName, phone, locationUrl, photos);
+                if (BusinessFirestoreDao.isAvailable()) {
+                    BusinessFirestoreDao.add(b);
+                }
+                updated = true;
+            }
+        }
+        for (BusinessModel b : BusinessDao.getAll()) {
+            if (b.getEmail() != null && b.getEmail().equalsIgnoreCase(email.trim())) {
+                applyTo(b, businessName, phone, locationUrl, photos);
+                updated = true;
+            }
+        }
+        return updated;
+    }
+
+    private static void applyTo(BusinessModel b, String businessName, String phone,
+                                String locationUrl, java.util.List<String> photos) {
+        if (businessName != null && !businessName.trim().isEmpty()) {
+            b.setBusinessName(businessName.trim());
+        }
+        if (phone != null && !phone.trim().isEmpty()) {
+            b.setPhone(phone.trim());
+        }
+        if (locationUrl != null && !locationUrl.trim().isEmpty()) {
+            b.setLocationUrl(locationUrl.trim());
+        }
+        if (photos != null && !photos.isEmpty()) {
+            b.setPhotos(new java.util.ArrayList<>(photos));
+            b.setImageData(photos.get(0));
+        }
+    }
+
     public static BusinessModel getBusinessByEmail(String email) {
         if (email == null || email.trim().isEmpty()) {
             return null;

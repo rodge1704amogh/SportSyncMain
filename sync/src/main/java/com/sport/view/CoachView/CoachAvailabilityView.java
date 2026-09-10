@@ -29,15 +29,17 @@ public class CoachAvailabilityView extends VBox implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(
                 AddSlotCard.build(SlotController.COACH, AppSession.getDisplayName(), this::refreshSlots),
                 addedSlotsCard(),
                 weekCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(primeTimeCard(), policyCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -112,13 +114,24 @@ public class CoachAvailabilityView extends VBox implements Runnable {
         VBox card = PremiumUI.card();
 
         ArrayList<SlotModel> mine = SlotController.getSlotsForProvider(SlotController.COACH, providerName());
+        ArrayList<SlotModel> passed = new ArrayList<>();
+        for (SlotModel s : SlotController.getSlotsForProviderIncludingExpired(SlotController.COACH, providerName())) {
+            if (SlotController.isExpired(s)) {
+                passed.add(s);
+            }
+        }
 
-        card.getChildren().add(PremiumUI.title("Recently published slots", 20));
+        card.getChildren().add(PremiumUI.title("Published slots (upcoming)", 20));
+        Label rule = PremiumUI.small("Hours are discarded from this list and from the player app automatically once their start time passes"
+                + (passed.isEmpty() ? "." : " - " + passed.size() + " passed hour" + (passed.size() == 1 ? "" : "s") + " under History below."));
+        rule.setWrapText(true);
+        card.getChildren().add(rule);
 
         if (mine.isEmpty()) {
-            Label empty = PremiumUI.small("No coaching slots published yet. Use the form above to publish one - players get notified instantly.");
+            Label empty = PremiumUI.small("No coaching slots coming up. Use the form above to publish one - players get notified instantly.");
             empty.setWrapText(true);
             card.getChildren().add(empty);
+            appendHistory(card, passed);
             return card;
         }
 
@@ -136,12 +149,48 @@ public class CoachAvailabilityView extends VBox implements Runnable {
             info.setWrapText(true);
             HBox.setHgrow(info, Priority.ALWAYS);
 
-            Label tag = PremiumUI.badge("LIVE", "#a371f7");
+            Label tag = com.sport.view.Shared.WaitlistDemandCard.slotStateBadge(
+                    "Coach Session \u2022 " + (s.getProviderName() == null ? providerName() : s.getProviderName()),
+                    s.getDate(), s.getTimeSlot(), "#a371f7");
+            tag.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
 
             row.getChildren().addAll(info, tag);
             card.getChildren().add(row);
         }
+        appendHistory(card, passed);
         return card;
+    }
+
+    /** Muted one-liners for hours whose time has passed: PLAYED (was booked) or EXPIRED (never booked). */
+    private void appendHistory(VBox card, ArrayList<SlotModel> passed) {
+        if (passed.isEmpty()) {
+            return;
+        }
+        Label hist = PremiumUI.small("History - passed hours (" + passed.size() + ")");
+        hist.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px; -fx-font-weight: bold;");
+        card.getChildren().add(hist);
+        int shown = 0;
+        for (SlotModel s : passed) {
+            if (shown++ >= 5) {
+                Label more = PremiumUI.small("\u2026 and " + (passed.size() - 5) + " more");
+                more.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 11px;");
+                card.getChildren().add(more);
+                break;
+            }
+            HBox row = new HBox(10);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.setPadding(new Insets(6, 10, 6, 10));
+            row.setStyle("-fx-background-color: #0d1117; -fx-border-color: #21262d; -fx-background-radius: 10px; -fx-border-radius: 10px;");
+            Label info = PremiumUI.small((s.getSport() == null || s.getSport().trim().isEmpty() ? "Coaching" : s.getSport())
+                    + "  \u2022  " + s.getDate() + "  \u2022  " + s.getTimeSlot() + "  \u2022  " + s.getDuration());
+            info.setWrapText(true);
+            HBox.setHgrow(info, Priority.ALWAYS);
+            String state = SlotController.stateOf(s);
+            Label tag = PremiumUI.badge(state, "PLAYED".equals(state) ? PremiumUI.BLUE : PremiumUI.MUTED);
+            tag.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            row.getChildren().addAll(info, tag);
+            card.getChildren().add(row);
+        }
     }
 
     private VBox weekCard() {
@@ -239,12 +288,20 @@ public class CoachAvailabilityView extends VBox implements Runnable {
         card.getChildren().addAll(
                 title,
                 policyRow("Published slots", String.valueOf(CoachStats.mySlots().size())),
+                policyRow("Booked (locked) slots", String.valueOf(CoachStats.bookedSlotCount())),
                 policyRow("Active slot days", String.valueOf(CoachStats.activeSlotDays())),
                 policyRow("Open slot hours", String.valueOf(CoachStats.openSlotHours()) + " hrs"),
                 policyRow("Your rate / session", rate > 0 ? ("₹" + rate) : "Not set"),
                 policyRow("Sports covered", CoachStats.sportsCovered().isEmpty()
-                        ? "—" : String.join(", ", CoachStats.sportsCovered()))
+                        ? "\u2014" : String.join(", ", CoachStats.sportsCovered())),
+                policyRow("Players notified per publish", String.valueOf(SlotController.playerAudienceSize())),
+                policyRow("E-mail alerts", SlotController.emailBroadcastEnabled() ? "ON" : "OFF")
         );
+
+        Label how = PremiumUI.small("Each session hour can be booked by one student. A booked hour stays locked and cannot be "
+                + "re-published; publishing the same hour twice is refused.");
+        how.setWrapText(true);
+        card.getChildren().add(how);
 
         return card;
     }

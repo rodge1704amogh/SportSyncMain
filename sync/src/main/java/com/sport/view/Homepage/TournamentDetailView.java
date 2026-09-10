@@ -5,7 +5,6 @@ import com.sport.view.Shared.AuthGuard;
 
 
 import javafx.geometry.Insets;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -57,11 +56,10 @@ public class TournamentDetailView implements Runnable {
         scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new TournamentDetailView(tourneyId).run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
-
-        Scene scene = new Scene(root, 1280, 800);
-        Homepage.mystage.setScene(scene);
+        Homepage.show(root);
     }
 }

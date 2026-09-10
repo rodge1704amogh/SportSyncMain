@@ -10,9 +10,10 @@ import com.sport.view.Homepage.HomeView;
 import com.sport.view.Homepage.Homepage;
 import com.sport.view.Homepage.Navbar;
 import com.sport.view.Shared.AppSession;
+import com.sport.view.Shared.PasswordFieldBox;
+import com.sport.view.Shared.ForgotPasswordDialog;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
@@ -74,11 +75,17 @@ public class PlayerLoginView implements Runnable {
             msg.setStyle("-fx-text-fill: #f39c12; -fx-font-size: 12px; -fx-font-weight: bold;");
         }
 
-        TextField txtEmail = input("Email Address", "aarav@example.com");
-        PasswordField txtPass = password("Password", "password123");
+        // No pre-filled demo identity: the user types their own account.
+        TextField txtEmail = input("Email Address", "");
+        PasswordFieldBox txtPass = password("Password", "");
 
-        CheckBox remember = new CheckBox("Remember this demo login");
-        remember.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px;");
+        // Player-specific Terms & Conditions - sign-in is blocked until accepted (once per account/version).
+        com.sport.view.Shared.TermsAndConditions.Gate terms = com.sport.view.Shared.TermsAndConditions.gate("PLAYER");
+        txtEmail.focusedProperty().addListener((obs, was, now) -> {
+            if (!now) {
+                terms.syncWithAccount(txtEmail.getText());
+            }
+        });
 
         Button loginBtn = primaryButton("Sign In as Player");
         loginBtn.setOnAction(e -> {
@@ -90,10 +97,16 @@ public class PlayerLoginView implements Runnable {
                 return;
             }
 
+            if (!terms.check(email, msg)) {
+                return;
+            }
+
             if (PlayerController.login(email, password)) {
                 PlayerModel player = PlayerController.getPlayerByEmail(email);
                 String playerName = player != null ? player.getName() : "Player";
+                terms.record(email);
                 AppSession.login("PLAYER", playerName, email);
+                com.sport.view.Shared.WelcomeOverlay.resetForNewLogin();
 
                 Runnable pendingAction = AppSession.consumePendingPlayerAction();
                 if (pendingAction != null) {
@@ -101,19 +114,13 @@ public class PlayerLoginView implements Runnable {
                 } else {
                     new PlayerDashboardView().run();
                 }
+                com.sport.view.Shared.WelcomeOverlay.playAfterLogin("PLAYER", playerName);
             } else {
-                showError(msg, "Invalid player credentials. Try aarav@example.com / password123");
+                showError(msg, "Invalid email or password. Check your details, use 'Forgot password?' or create a new account.");
             }
         });
 
         HBox formActions = new HBox(10);
-        Button demoBtn = secondaryButton("Use Demo Credentials");
-        demoBtn.setOnAction(e -> {
-            txtEmail.setText("aarav@example.com");
-            txtPass.setText("password123");
-            msg.setText("");
-        });
-
         Button clearBtn = secondaryButton("Clear");
         clearBtn.setOnAction(e -> {
             txtEmail.clear();
@@ -121,13 +128,18 @@ public class PlayerLoginView implements Runnable {
             msg.setText("");
         });
 
-        formActions.getChildren().addAll(demoBtn, clearBtn);
+        formActions.getChildren().addAll(clearBtn);
 
         Button registerBtn = outlineButton("Create New Player Account");
         registerBtn.setOnAction(e -> new PlayerRegisterView().run());
 
         Button forgotBtn = textButton("Forgot password?");
-        forgotBtn.setOnAction(e -> info("Password Help", "This is a demo project. Use aarav@example.com / password123 for Player login."));
+        forgotBtn.setOnAction(e -> ForgotPasswordDialog.open("PLAYER", txtEmail.getText(), resetEmail -> {
+            txtEmail.setText(resetEmail);
+            txtPass.clear();
+            msg.setText("Password updated - sign in with your new password.");
+            msg.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px; -fx-font-weight: bold;");
+        }));
 
         VBox switchBox = switchRoleBox();
 
@@ -136,7 +148,7 @@ public class PlayerLoginView implements Runnable {
                 subtitle,
                 fieldLabel("Email"), txtEmail,
                 fieldLabel("Password"), txtPass,
-                remember,
+                terms.node(),
                 msg,
                 loginBtn,
                 formActions,
@@ -159,7 +171,7 @@ public class PlayerLoginView implements Runnable {
         root.setCenter(scrollPane);
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox switchRoleBox() {
@@ -246,11 +258,10 @@ public class PlayerLoginView implements Runnable {
         return field;
     }
 
-    private PasswordField password(String prompt, String value) {
-        PasswordField field = new PasswordField();
-        field.setText(value);
+    /** Password input with a Show / Hide eye toggle (shared component). */
+    private PasswordFieldBox password(String prompt, String value) {
+        PasswordFieldBox field = new PasswordFieldBox(value);
         field.setPromptText(prompt);
-        field.setStyle("-fx-background-color: #1c2333; -fx-text-fill: #c9d1d9; -fx-prompt-text-fill: #6e7681; -fx-border-color: #30363d; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 10 12;");
         return field;
     }
 
@@ -306,6 +317,7 @@ public class PlayerLoginView implements Runnable {
 
     private void info(String title, String message) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        com.sport.view.Shared.AppTheme.own(alert);
         alert.setTitle(title);
         alert.setHeaderText(title);
         alert.setContentText(message);

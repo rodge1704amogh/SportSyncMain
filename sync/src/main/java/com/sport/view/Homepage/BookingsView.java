@@ -9,7 +9,6 @@ import com.sport.view.Shared.PlayerNavigation;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
@@ -35,8 +34,12 @@ public class BookingsView implements Runnable {
         int pending = 0;
         int paidValue = 0;
 
+        int cancelled = 0;
         for (BookingModel booking : bookings) {
-            if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
+            String st = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase();
+            if (st.contains("CANCEL")) {
+                cancelled++;
+            } else if ("PAID".equalsIgnoreCase(booking.getPaymentStatus())) {
                 confirmed++;
                 paidValue += booking.getAmount();
             } else {
@@ -53,7 +56,8 @@ public class BookingsView implements Runnable {
                 PremiumUI.statCard(String.valueOf(bookings.size()), "Total bookings", PremiumUI.BLUE),
                 PremiumUI.statCard(String.valueOf(confirmed), "Confirmed passes", PremiumUI.GREEN),
                 PremiumUI.statCard(String.valueOf(pending), "Pending payment", "#d29922"),
-                PremiumUI.statCard("₹" + paidValue, "Paid booking value", PremiumUI.GOLD)
+                PremiumUI.statCard(cancelled > 0 ? String.valueOf(cancelled) : "₹" + paidValue,
+                        cancelled > 0 ? "Cancelled" : "Paid booking value", cancelled > 0 ? PremiumUI.RED : PremiumUI.GOLD)
         );
 
         VBox listCard = PremiumUI.card();
@@ -77,22 +81,27 @@ public class BookingsView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().add(listCard);
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
-        right.getChildren().addAll(nextGameCard(bookings), paymentHealthCard(confirmed, pending), supportCard(), quickActionsCard());
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
+        right.getChildren().addAll(
+                com.sport.view.Shared.MyWaitlistsCard.build(AppSession.getEmail(), () -> new BookingsView().run()),
+                nextGameCard(bookings), paymentHealthCard(confirmed, pending), supportCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new BookingsView().run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
         Homepage.mystage.setTitle("SportSync - My Bookings");
     }
 
@@ -180,14 +189,27 @@ public class BookingsView implements Runnable {
         String payment = booking.getPaymentStatus() == null ? "PENDING" : booking.getPaymentStatus().toUpperCase();
         String paymentColor = "PAID".equals(payment) ? "#3fb950" : ("FAILED".equals(payment) ? "#f85149" : "#d29922");
         String status = booking.getStatus() == null ? "PENDING" : booking.getStatus().toUpperCase();
+        if (status.contains("CANCEL")) {
+            paymentColor = payment.contains("REFUND") ? "#a371f7" : "#f85149";
+            card.setOpacity(0.72);
+        }
 
-        right.getChildren().addAll(amount,
-                PremiumUI.badge(status + " • " + payment, paymentColor));
+        String badgeText = status + " • " + payment;
+        if (status.contains("CANCEL") && "UNPAID".equals(payment)) {
+            badgeText = "RELEASED • NOT PAID"; // an abandoned / expired checkout - nothing was charged
+        }
+        right.getChildren().addAll(amount, PremiumUI.badge(badgeText, paymentColor));
+        if (BookingController.isCheckoutHold(booking)) {
+            Label hold = PremiumUI.small("\u23F3 " + BookingController.checkoutHoldLabel(booking) + " - pay to confirm");
+            hold.setStyle("-fx-text-fill: #d29922; -fx-font-size: 11px;");
+            right.getChildren().add(hold);
+        }
 
         if ("PAID".equalsIgnoreCase(payment)) {
             Button pass = PremiumUI.ghostButton("View Pass");
             pass.setOnAction(e -> {
                 javafx.scene.control.Alert passAlert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+                com.sport.view.Shared.AppTheme.own(passAlert);
                 passAlert.setTitle("SportSync Digital Pass");
                 passAlert.setHeaderText(booking.getVenueName());
                 passAlert.setContentText("Booking ID: " + booking.getBookingId()
@@ -201,15 +223,59 @@ public class BookingsView implements Runnable {
                 passAlert.showAndWait();
             });
             right.getChildren().add(pass);
-        } else {
-            Button pay = PremiumUI.primaryButton("Pay Now");
+        } else if (!status.contains("CANCEL")) {
+            Button pay = PremiumUI.primaryButton(BookingController.isCheckoutHold(booking) ? "Complete payment" : "Pay Now");
             pay.setOnAction(e -> new PaymentView(booking).run());
             right.getChildren().add(pay);
+        }
+
+        // Cancel: only future, non-cancelled bookings. Frees the slot for the waitlist instantly.
+        if (!status.contains("CANCEL") && !com.sport.controller.PlayerController.PlayerStats.hasOccurred(booking)) {
+            Button cancel = PremiumUI.ghostButton("Cancel booking");
+            cancel.setStyle(cancel.getStyle() + "-fx-text-fill: #f85149;");
+            cancel.setOnAction(e -> confirmCancel(booking));
+            right.getChildren().add(cancel);
         }
 
         line.getChildren().addAll(icon, info, PremiumUI.spacer(), right);
         card.getChildren().add(line);
         return card;
+    }
+
+    /** Confirmation + hand-off: the freed hour goes to the waitlist head the moment the player confirms. */
+    private void confirmCancel(BookingModel booking) {
+        int waiting = com.sport.controller.WaitlistController.WaitlistController
+                .queueCount(booking.getVenueName(), booking.getBookingDate(), booking.getTimeSlot());
+        boolean paid = "PAID".equalsIgnoreCase(booking.getPaymentStatus());
+        javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION);
+        com.sport.view.Shared.AppTheme.own(confirm);
+        confirm.setTitle("Cancel booking");
+        confirm.setHeaderText("Cancel " + booking.getVenueName() + " on " + booking.getBookingDate() + " at " + booking.getTimeSlot() + "?");
+        confirm.setContentText((paid ? "Your payment of \u20b9" + booking.getAmount() + " will be marked for refund. " : "")
+                + (waiting > 0 ? waiting + " player" + (waiting == 1 ? " is" : "s are") + " waiting for this hour - it will be handed to the first in line automatically."
+                               : "The hour goes back on sale immediately.")
+                + "\nThis cannot be undone.");
+        java.util.Optional<javafx.scene.control.ButtonType> answer = confirm.showAndWait();
+        if (!answer.isPresent() || answer.get() != javafx.scene.control.ButtonType.OK) {
+            return;
+        }
+        com.sport.controller.PlayerController.BookingController.CancelResult r =
+                com.sport.controller.PlayerController.BookingController.cancelBooking(
+                        booking.getBookingId(), "PLAYER", AppSession.getEmail(), null);
+        javafx.scene.control.Alert done = new javafx.scene.control.Alert(
+                r.ok() ? javafx.scene.control.Alert.AlertType.INFORMATION : javafx.scene.control.Alert.AlertType.WARNING);
+        com.sport.view.Shared.AppTheme.own(done);
+        done.setTitle(r.ok() ? "Booking cancelled" : "Couldn't cancel");
+        done.setHeaderText(r.ok() ? booking.getBookingId() + " is cancelled" : "Not cancelled");
+        done.setContentText(r.ok()
+                ? (r.refundFlagged ? "Refund of \u20b9" + booking.getAmount() + " is being processed. " : "")
+                    + (r.seatOfferedToWaitlist ? "The slot was handed to the next player on the waitlist."
+                                               : "The slot is open for booking again.")
+                : r.error);
+        done.showAndWait();
+        if (r.ok()) {
+            new BookingsView().run();
+        }
     }
 
     private VBox emptyState() {

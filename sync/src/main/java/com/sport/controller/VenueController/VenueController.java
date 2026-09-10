@@ -117,10 +117,21 @@ public class VenueController {
                 if (have.contains(key)) {
                     continue;
                 }
+                // Facts come from the partner's onboarding application when one exists;
+                // otherwise the listing stays honest ("Multi-Sport", no area, no price) instead of guessing.
+                com.sport.model.VerificationModel.VerificationModel app =
+                        com.sport.controller.VerificationController.VerificationController.findRequest(
+                                com.sport.model.VerificationModel.ApplicantType.PARTNER, b.getEmail());
+                String sport = app != null && app.getSport() != null && !app.getSport().trim().isEmpty()
+                        ? app.getSport().trim() : "Multi-Sport";
+                String area = app != null && app.getCity() != null && !app.getCity().trim().isEmpty()
+                        ? app.getCity().trim() : "";
+                int price = app != null ? com.sport.controller.ListingController.ListingProfile.rupees(
+                        com.sport.controller.VerificationController.VerificationController.summaryField(app.getSummary(), "Base price")) : 0;
                 VenueModel v = new VenueModel(
-                        VenueDao.nextId(), name.trim(), "Multi-Sport", "Pune",
-                        0, 0.0, 0.0, 0, "VENUE", "LIVE");
-                v.setLocationUrl(b.getLocationUrl());
+                        VenueDao.nextId(), name.trim(), sport, area,
+                        price, 0.0, 0.0, 0, "VENUE", "LIVE");
+                v.setLocationUrl(b.getLocationUrl() != null ? b.getLocationUrl() : (app != null ? app.getLocationUrl() : null));
                 v.setImageData(b.getImageData());
                 v.setPhotos(b.getPhotos());
                 VenueDao.add(v);
@@ -174,8 +185,8 @@ public class VenueController {
                                              java.util.List<String> photos) {
         String cleanName = name == null ? "New Venue" : name.trim();
         String cleanSport = (sport == null || sport.trim().isEmpty()) ? "Multi-Sport" : sport.trim();
-        String cleanArea = (area == null || area.trim().isEmpty()) ? "Pune" : area.trim();
-        int cleanPrice = price > 0 ? price : 500;
+        String cleanArea = (area == null) ? "" : area.trim();   // unknown stays unknown - never a made-up locality
+        int cleanPrice = Math.max(price, 0);                    // 0 = partner did not set a price yet
         String cleanIcon = (icon == null || icon.trim().isEmpty()) ? "VENUE" : icon.trim();
 
         VenueModel venue = new VenueModel(
@@ -284,6 +295,140 @@ public class VenueController {
             }
         }
         return found;
+    }
+
+    /**
+     * Applies admin-approved partner edits to the live venue listing (matched
+     * by its previous name). Blank/zero values keep the existing value. If the
+     * listing somehow doesn't exist yet it is created. Writes local + cloud.
+     * @return true if a listing was updated or created.
+     */
+    public static boolean applyApprovedEdits(String oldName, String newName, String sport, String area,
+                                             int price, String locationUrl, java.util.List<String> photos) {
+        String lookup = (oldName == null || oldName.trim().isEmpty()) ? newName : oldName;
+        if (lookup == null || lookup.trim().isEmpty()) {
+            return false;
+        }
+
+        VenueModel target = VenueDao.getByName(lookup);
+        if (target == null) {
+            for (VenueModel v : getAllVenues()) {
+                if (v.getName() != null && v.getName().trim().equalsIgnoreCase(lookup.trim())) {
+                    target = v;
+                    break;
+                }
+            }
+        }
+        if (target == null) {
+            registerApprovedVenue(newName, sport, area, price, "VENUE", locationUrl, null, photos);
+            return true;
+        }
+
+        if (newName != null && !newName.trim().isEmpty()) {
+            target.setName(newName.trim());
+        }
+        if (sport != null && !sport.trim().isEmpty()) {
+            target.setSport(sport.trim());
+        }
+        if (area != null && !area.trim().isEmpty()) {
+            target.setArea(area.trim());
+        }
+        if (price > 0) {
+            target.setPrice(price);
+        }
+        if (locationUrl != null && !locationUrl.trim().isEmpty()) {
+            target.setLocationUrl(locationUrl.trim());
+        }
+        if (photos != null && !photos.isEmpty()) {
+            target.setPhotosFrom(photos);
+        }
+
+        // Make sure the (possibly renamed) listing is in the local catalog, then
+        // overwrite the cloud document (same "venue-<id>" doc ID, so no duplicate).
+        if (VenueDao.getByName(target.getName()) == null) {
+            VenueDao.add(target);
+        }
+        if (VenueFirestoreDao.isAvailable()) {
+            VenueFirestoreDao.add(target);
+        }
+        return true;
+    }
+
+    /**
+     * After an approved rename, re-points every record that references the
+     * venue by name (bookings, published slots, waitlist entries, tournaments)
+     * so history, availability checks and queues keep working. Each store is
+     * updated independently and failures are isolated, so a hiccup in one
+     * (e.g. Firestore offline) never blocks the others.
+     * @return number of records re-pointed.
+     */
+    public static int renameVenueReferences(String oldName, String newName) {
+        if (oldName == null || newName == null
+                || oldName.trim().isEmpty() || newName.trim().isEmpty()
+                || oldName.trim().equalsIgnoreCase(newName.trim())) {
+            return 0;
+        }
+        final String from = oldName.trim().toLowerCase(Locale.ROOT);
+        final String to = newName.trim();
+        int count = 0;
+
+        // Bookings
+        try {
+            for (com.sport.model.PlayerModel.BookingModel b : com.sport.dao.PlayerDao.BookingDao.getAll()) {
+                if (b != null && b.getVenueName() != null && b.getVenueName().trim().toLowerCase(Locale.ROOT).equals(from)) {
+                    b.setVenueName(to);
+                    com.sport.dao.PlayerDao.BookingDao.update(b);
+                    count++;
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("Rename: bookings skipped - " + e.getMessage());
+        }
+
+        // Published slots (provider name = venue name for partners)
+        try {
+            for (com.sport.model.SlotModel.SlotModel s : com.sport.dao.SlotDao.SlotDao.getAll()) {
+                if (s != null && com.sport.controller.SlotController.SlotController.PARTNER.equalsIgnoreCase(s.getProviderType())
+                        && s.getProviderName() != null && s.getProviderName().trim().toLowerCase(Locale.ROOT).equals(from)) {
+                    s.setProviderName(to);
+                    com.sport.dao.SlotDao.SlotDao.update(s);
+                    count++;
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("Rename: slots skipped - " + e.getMessage());
+        }
+
+        // Waitlist entries (venue name is also baked into the slot key)
+        try {
+            for (com.sport.model.WaitlistModel.WaitlistModel w : com.sport.dao.WaitlistDao.WaitlistDao.getAll()) {
+                if (w != null && w.getVenueName() != null && w.getVenueName().trim().toLowerCase(Locale.ROOT).equals(from)) {
+                    w.setVenueName(to);
+                    w.setSlotKey(com.sport.controller.WaitlistController.WaitlistController
+                            .slotKey(to, w.getBookingDate(), w.getTimeSlot()));
+                    com.sport.dao.WaitlistDao.WaitlistDao.update(w);
+                    count++;
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("Rename: waitlist skipped - " + e.getMessage());
+        }
+
+        // Tournaments hosted at the venue
+        try {
+            for (com.sport.model.TournamentModel.TournamentModel t
+                    : com.sport.controller.TournamentController.TournamentController.getAllTournaments()) {
+                if (t != null && t.getVenue() != null && t.getVenue().trim().toLowerCase(Locale.ROOT).equals(from)) {
+                    t.setVenue(to);
+                    com.sport.dao.TournamentDao.TournamentDao.update(t);
+                    count++;
+                }
+            }
+        } catch (Exception e) {
+            System.out.println("Rename: tournaments skipped - " + e.getMessage());
+        }
+
+        return count;
     }
 
     /** Current hourly rate for a venue name (0 if unknown). */

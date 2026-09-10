@@ -18,12 +18,49 @@ public class NotificationController {
         notifyCoach(booking);
     }
 
+    /** Booking ids whose pass e-mail has already been queued (guards against double sends across paths). */
+    private static final java.util.Set<String> passMailed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Outcome of the last pass e-mail per booking id: "SENT", "FAILED", "OFF" (mail not configured) or "NO_ADDRESS". */
+    private static final java.util.Map<String, String> passMailStatus = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Delivery status of the digital-pass e-mail for a booking (null = nothing attempted yet). */
+    public static String passMailStatus(String bookingId) {
+        return bookingId == null ? null : passMailStatus.get(bookingId);
+    }
+
+    /** Human line for the confirmation page / bookings list. */
+    public static String passMailLabel(String bookingId) {
+        String st = passMailStatus(bookingId);
+        if (st == null) {
+            return EmailApiClient.isConfigured() ? "Pass e-mail queued" : "E-mail off - pass available in the app";
+        }
+        switch (st) {
+            case "SENT": return "Pass e-mailed";
+            case "SENDING": return "Pass e-mail sending\u2026";
+            case "FAILED": return "Pass e-mail failed" + (EmailApiClient.lastError() == null ? "" : " (" + EmailApiClient.lastError() + ")");
+            case "NO_ADDRESS": return "No e-mail address on the booking";
+            default: return "E-mail off - pass available in the app";
+        }
+    }
+
     public static void sendBookingPass(BookingModel booking) {
         if (booking == null) {
             return;
         }
+        if (booking.getBookingId() != null && !passMailed.add(booking.getBookingId())) {
+            return; // already handled for this booking (e.g. waitlist + booking controller)
+        }
+        if (!EmailApiClient.isConfigured()) {
+            passMailStatus.put(String.valueOf(booking.getBookingId()), "OFF");
+            return; // in-app notifications already posted by Notify.bookingConfirmed
+        }
+        if (booking.getPlayerEmail() == null || !booking.getPlayerEmail().contains("@")) {
+            passMailStatus.put(String.valueOf(booking.getBookingId()), "NO_ADDRESS");
+        }
 
         if (booking.getPlayerEmail() != null && booking.getPlayerEmail().contains("@")) {
+            passMailStatus.put(String.valueOf(booking.getBookingId()), "SENDING");
             new Thread(() -> {
                 String body = "<div style=\"font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#c9d1d9;padding:28px;border-radius:14px;\">"
                         + "<h2 style=\"color:#3fb950;margin:0 0 6px 0;\">Booking confirmed</h2>"
@@ -37,12 +74,26 @@ public class NotificationController {
                         + row("Players", String.valueOf(booking.getPlayerCount()))
                         + row("Amount paid", "Rs. " + booking.getAmount())
                         + "</div><p style=\"color:#8b949e;font-size:12px;margin-top:16px;\">SportSync • Pune sports network</p></div>";
-                EmailApiClient.send(booking.getPlayerEmail(), "SportSync booking confirmed • " + booking.getBookingId(), body);
-            }).start();
+                boolean ok = EmailApiClient.send(booking.getPlayerEmail(), "SportSync booking confirmed • " + booking.getBookingId(), body);
+                passMailStatus.put(String.valueOf(booking.getBookingId()), ok ? "SENT" : "FAILED");
+            }, "pass-mail").start();
         }
 
-        notifyVenueOwner(booking);
-        notifyCoach(booking);
+        // Exactly one provider mail: the coach for a coach session, otherwise the venue owner.
+        // Tournament entry fees are not venue bookings - the organizer flow has its own notices.
+        if (booking.getVenueName() != null && booking.getVenueName().trim().toLowerCase().startsWith("tournament")) {
+            return;
+        }
+        if (isCoachSession(booking)) {
+            notifyCoach(booking);
+        } else {
+            notifyVenueOwner(booking);
+        }
+    }
+
+    private static boolean isCoachSession(BookingModel booking) {
+        return booking.getVenueName() != null
+                && booking.getVenueName().trim().toLowerCase().startsWith("coach session");
     }
 
     private static void notifyVenueOwner(BookingModel booking) {
@@ -85,18 +136,11 @@ public class NotificationController {
                 }
             }
 
-            if (coach == null && findBusiness(venue) != null) {
-                return; // it's a venue booking, not a coach session
-            }
-
             if (coach == null) {
                 coach = findCoach(venue);
             }
             if (coach == null) {
-                coach = findCoach(booking.getSport());
-            }
-            if (coach == null) {
-                return;
+                return; // never guess a coach from the sport - that could mail the wrong person
             }
             String email = coach.getEmail();
             if (email == null || !email.contains("@")) {
@@ -253,21 +297,14 @@ public class NotificationController {
         final boolean[] mailed = {false};
         new Thread(() -> mailed[0] = EmailApiClient.send(to, subject, body)).start();
 
-        // In-app notification to the applicant (audience = their email).
-        try {
-            String msg = ("COACH".equalsIgnoreCase(req.getType()) ? "Coach" : "Partner")
-                    + " verification: documents could not be authenticated - check your email and resubmit clear JPG/PNG files.";
-            com.sport.dao.NotificationDao.NotificationDao.add(
-                    new com.sport.model.NotificationModel.NotificationModel(
-                            "verif-rej-" + System.currentTimeMillis(),
-                            "VERIFICATION",
-                            msg,
-                            "Just now",
-                            "#f85149",
-                            to,
-                            false));
-        } catch (Exception ignore) {
-        }
+        // In-app notification with the flagged reasons (the generic "rejected" notice is
+        // posted by VerificationController.decide -> Notify.kycDecided).
+        com.sport.controller.NotificationController.Notify.push(
+                "verif-rej-" + System.currentTimeMillis(), "VERIFICATION FLAGGED",
+                ("COACH".equalsIgnoreCase(req.getType()) ? "Coach" : "Partner")
+                        + " verification: " + reasons + " Resubmit clear, original JPG/PNG scans from your "
+                        + ("COACH".equalsIgnoreCase(req.getType()) ? "KYC form." : "application."),
+                "#f85149", to, "KYC", to);
 
         return EmailApiClient.isConfigured();
     }

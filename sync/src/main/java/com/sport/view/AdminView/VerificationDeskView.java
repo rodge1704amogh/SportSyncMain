@@ -7,7 +7,9 @@ import com.sport.controller.AiController.DocumentAuthenticity;
 import com.sport.controller.NotificationController.NotificationController;
 import com.sport.dao.EmailDao.EmailApiClient;
 import com.sport.controller.VerificationController.VerificationController;
+import com.sport.model.VerificationModel.ApplicantType;
 import com.sport.model.VerificationModel.VerificationModel;
+import com.sport.model.VerificationModel.VerificationStatus;
 import com.sport.view.Homepage.Homepage;
 import com.sport.dao.AiDao.AiApiClient;
 import com.sport.view.Shared.PremiumUI;
@@ -15,7 +17,6 @@ import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
@@ -71,7 +72,7 @@ public class VerificationDeskView extends BorderPane implements Runnable {
 
     @Override
     public void run() {
-        Homepage.mystage.setScene(new Scene(this, 1280, 800));
+        Homepage.show(this);
         Homepage.mystage.setTitle("SportSync - Verification Desk");
     }
 
@@ -121,15 +122,7 @@ public class VerificationDeskView extends BorderPane implements Runnable {
                     setStyle("");
                 } else {
                     setText(item);
-                    String color = "#d29922";
-
-                    if ("APPROVED".equalsIgnoreCase(item)) {
-                        color = "#3fb950";
-                    } else if ("REJECTED".equalsIgnoreCase(item)) {
-                        color = "#f85149";
-                    }
-
-                    setStyle("-fx-text-fill: " + color + "; -fx-font-weight: bold; -fx-font-size: 12px;");
+                    setStyle("-fx-text-fill: " + statusColor(item) + "; -fx-font-weight: bold; -fx-font-size: 12px;");
                 }
             }
         });
@@ -141,16 +134,15 @@ public class VerificationDeskView extends BorderPane implements Runnable {
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) -> showDetails(selected));
     }
 
+    /** Single source of truth for status colours (table cell, header badge, counters). */
     private String statusColor(String status) {
-        if ("APPROVED".equalsIgnoreCase(status)) {
-            return PremiumUI.GREEN;
+        switch (VerificationStatus.from(status)) {
+            case APPROVED:        return PremiumUI.GREEN;
+            case REJECTED:        return PremiumUI.RED;
+            case PENDING_CHANGES: return PremiumUI.BLUE;
+            case PENDING:
+            default:              return PremiumUI.GOLD;
         }
-
-        if ("REJECTED".equalsIgnoreCase(status)) {
-            return PremiumUI.RED;
-        }
-
-        return PremiumUI.GOLD;
     }
 
     private void showDetails(VerificationModel selected) {
@@ -162,7 +154,7 @@ public class VerificationDeskView extends BorderPane implements Runnable {
             return;
         }
 
-        String status = selected.getStatus() == null ? "PENDING" : selected.getStatus().toUpperCase();
+        String status = selected.statusEnum().name();
 
         HBox cardHeader = new HBox(12,
                 PremiumUI.badge(selected.getType() + " VERIFICATION",
@@ -302,17 +294,74 @@ public class VerificationDeskView extends BorderPane implements Runnable {
             }
         }
 
+        // --- Proposed edits from an already-approved coach/partner ---
+        boolean pendingChanges = selected.hasPendingChanges();
+        if (pendingChanges) {
+            detailsCard.getChildren().add(proposedChangesBox(selected));
+        }
+
         HBox decideRow = new HBox(12);
         decideRow.setPadding(new Insets(10, 0, 0, 0));
 
-        Button approve = PremiumUI.primaryButton("Approve Applicant");
+        Button approve = PremiumUI.primaryButton(pendingChanges ? "Approve Changes (publish)" : "Approve Applicant");
         approve.setOnAction(e -> decideFor(selected, "APPROVED"));
 
-        Button reject = PremiumUI.ghostButton("Reject Applicant");
+        Button reject = PremiumUI.ghostButton(pendingChanges ? "Reject Changes (keep live version)" : "Reject Applicant");
         reject.setOnAction(e -> decideFor(selected, "REJECTED"));
 
         decideRow.getChildren().addAll(approve, reject);
         detailsCard.getChildren().add(decideRow);
+    }
+
+    /** Side-by-side "live -> proposed" panel for a PENDING_CHANGES request. */
+    private VBox proposedChangesBox(VerificationModel r) {
+        VBox box = new VBox(6);
+        box.setPadding(new Insets(10));
+        box.setStyle("-fx-background-color: " + PremiumUI.BG + "; -fx-border-color: " + PremiumUI.BLUE
+                + "; -fx-background-radius: 10; -fx-border-radius: 10;");
+        Label cap = PremiumUI.small("PROPOSED CHANGES — submitted "
+                + (r.getChangesRequestedAt() == null ? "" : r.getChangesRequestedAt())
+                + " (account stays live until you decide)");
+        cap.setStyle("-fx-text-fill: " + PremiumUI.BLUE + "; -fx-font-size: 11px; -fx-font-weight: bold;");
+        box.getChildren().add(cap);
+
+        // The model decides which fields are editable; the view just renders them.
+        for (VerificationModel.FieldChange change : r.changedFields()) {
+            addDiff(box, change.getLabel(), change.getLive(), change.getProposed());
+        }
+
+        java.util.List<String> newImages = r.draftImages();
+        if (!newImages.isEmpty()) {
+            String what = r.typeEnum() == ApplicantType.COACH ? "REPLACEMENT CERTIFICATES" : "REPLACEMENT VENUE PHOTOS";
+            Label imgCap = PremiumUI.small(what + " (" + newImages.size() + ")");
+            imgCap.setStyle("-fx-text-fill: " + PremiumUI.MUTED + "; -fx-font-size: 11px; -fx-font-weight: bold;");
+            javafx.scene.layout.FlowPane strip = new javafx.scene.layout.FlowPane(10, 10);
+            for (String data : newImages) {
+                strip.getChildren().add(ImageUtil.imageViewFromData(data, 210, 140));
+            }
+            box.getChildren().addAll(imgCap, strip);
+        }
+        return box;
+    }
+
+    /** One "field: old -> new" line; skipped when nothing changed for that field. */
+    private void addDiff(VBox box, String caption, String live, String draft) {
+        HBox row = new HBox(10);
+        row.setStyle("-fx-background-color: " + PremiumUI.SURFACE + "; -fx-background-radius: 8; -fx-padding: 8 12 8 12;");
+        Label cap = PremiumUI.small(caption.toUpperCase());
+        cap.setMinWidth(150);
+        cap.setStyle(cap.getStyle() + "; -fx-text-fill: " + PremiumUI.MUTED + ";");
+        Label old = new Label(live == null || live.trim().isEmpty() ? "-" : live);
+        old.setWrapText(true);
+        old.setStyle("-fx-text-fill: " + PremiumUI.MUTED + "; -fx-font-size: 13px; -fx-strikethrough: true;");
+        Label arrow = new Label("\u2192");
+        arrow.setStyle("-fx-text-fill: " + PremiumUI.BLUE + "; -fx-font-size: 13px; -fx-font-weight: bold;");
+        Label neu = new Label(draft);
+        neu.setWrapText(true);
+        neu.setMaxWidth(420);
+        neu.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-size: 13px; -fx-font-weight: bold;");
+        row.getChildren().addAll(cap, old, arrow, neu);
+        box.getChildren().add(row);
     }
 
     /**
@@ -420,12 +469,23 @@ public class VerificationDeskView extends BorderPane implements Runnable {
     }
 
     private void decideFor(VerificationModel selected, String decision) {
+        boolean wasEditRequest = selected.hasPendingChanges();
         VerificationController.decide(selected.getType(), selected.getEmail(), decision);
-        selected.setStatus(decision);
+
+        // Re-read the authoritative copy: for an edit request the controller
+        // leaves the account APPROVED whether the edits were accepted or not.
+        VerificationModel fresh = VerificationController.findRequest(selected.getType(), selected.getEmail());
+        selected.setStatus(fresh != null ? fresh.getStatus() : decision);
         table.refresh();
         loadRequests();
         showDetails(table.getSelectionModel().getSelectedItem());
-        if ("APPROVED".equalsIgnoreCase(decision)) {
+
+        boolean approved = VerificationStatus.from(decision) == VerificationStatus.APPROVED;
+        if (wasEditRequest) {
+            statusLine.setText(selected.getName() + " (" + selected.getType() + "): proposed changes "
+                    + (approved ? "approved and published to the live listing."
+                                : "rejected - the live version is unchanged."));
+        } else if (approved) {
             statusLine.setText(selected.getName() + " (" + selected.getType()
                     + ") approved. Login account created - they can sign in with " + selected.getEmail() + ".");
         } else {
@@ -434,21 +494,20 @@ public class VerificationDeskView extends BorderPane implements Runnable {
     }
 
     private void loadRequests() {
-        ArrayList<VerificationModel> requests = VerificationController.getAllRequests();
+        ArrayList<VerificationModel> requests = com.sport.util.Recency.newestFirst(VerificationController.getAllRequests(), VerificationModel::getSubmittedAt);
 
         int pending = 0;
         int approved = 0;
         int rejected = 0;
 
         for (VerificationModel request : requests) {
-            String status = request.getStatus() == null ? "PENDING" : request.getStatus().toUpperCase();
-
-            if ("APPROVED".equals(status)) {
+            VerificationStatus st = request.statusEnum();
+            if (st.needsAdminAction()) {
+                pending++;            // PENDING and PENDING_CHANGES
+            } else if (st == VerificationStatus.APPROVED) {
                 approved++;
-            } else if ("REJECTED".equals(status)) {
+            } else if (st == VerificationStatus.REJECTED) {
                 rejected++;
-            } else {
-                pending++;
             }
         }
 

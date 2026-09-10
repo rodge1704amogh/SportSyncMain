@@ -10,7 +10,6 @@ import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
@@ -25,17 +24,34 @@ public class CoachSessionBookingView implements Runnable {
     private final String sport;
     private final double rating;
     private final int basePrice;
+    /** Platform rule for group sessions (same for every coach); shown in the Pricing Rules card. */
+    private static final int EXTRA_PLAYER_FEE = 150;
 
     private DatePicker coachDatePicker;
     private ComboBox<String> coachTimeBox;
     private Label slotStatusLabel;
 
+    private final com.sport.controller.ListingController.ListingProfile.Coach profile;
+
+    /** Preferred: everything is resolved from the coach's live record + verified KYC application. */
+    public CoachSessionBookingView(int coachId) {
+        this(coachId, null, null, 0, 0);
+    }
+
+    /** Legacy constructor: explicit values are used only when the coach record cannot be found. */
     public CoachSessionBookingView(int coachId, String coachName, String sport, double rating, int basePrice) {
         this.coachId = coachId;
-        this.coachName = coachName;
-        this.sport = sport;
-        this.rating = rating;
-        this.basePrice = basePrice;
+        com.sport.controller.ListingController.ListingProfile.Coach p = null;
+        try {
+            p = com.sport.controller.ListingController.ListingProfile.coach(coachId);
+        } catch (Exception ignore) {
+            // fall back to the explicit values below
+        }
+        this.profile = p;
+        this.coachName = p != null && p.has(p.name) ? p.name : (coachName == null ? "Coach" : coachName);
+        this.sport = p != null && p.has(p.sport) ? p.sport : (sport == null ? "" : sport);
+        this.rating = p != null ? p.rating : rating;
+        this.basePrice = p != null ? p.pricePerSession : basePrice;
     }
 
     @Override
@@ -58,22 +74,25 @@ public class CoachSessionBookingView implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(760);
+        left.setPrefWidth(760); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(programSection(), bookingFormSection());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(coachSnapshot(), sessionTips(), pricePolicy());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         content.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new CoachSessionBookingView(coachId).run(), false);
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private VBox heroSection() {
@@ -103,7 +122,7 @@ public class CoachSessionBookingView implements Runnable {
 
         Label title = PremiumUI.title("Book a private session with " + coachName, 32);
         Label subtitle = PremiumUI.subtitle(
-                "Choose a training program, date, time slot and focus area. Your session will be confirmed after demo payment."
+                "Choose a training program, date, time slot and focus area. Your session is confirmed after secure payment."
         );
 
         text.getChildren().addAll(badges, title, subtitle);
@@ -313,7 +332,7 @@ public class CoachSessionBookingView implements Runnable {
 
             // Slot lock: the hour must be a slot the COACH PUBLISHED, and free.
             String baseSlot = timeSlot.getValue() == null ? ""
-                    : timeSlot.getValue().replace("(Booked)", "").trim();
+                    : timeSlot.getValue().replaceAll("\\(Booked.*\\)", "").trim();
 
             boolean isPublished = false;
             for (com.sport.model.SlotModel.SlotModel s
@@ -329,14 +348,30 @@ public class CoachSessionBookingView implements Runnable {
                 refreshCoachSlots();
                 return;
             }
-
-            if (BookingController.isCoachSlotBooked(coachName, date, baseSlot)) {
-                message.setText("That session was just booked. Please pick another time slot.");
+            if (BookingController.slotHasPassed(date, baseSlot)) {
+                message.setText("That session hour has already started and can no longer be booked - pick a later hour.");
                 refreshCoachSlots();
                 return;
             }
 
             int amount = calculateAmount(duration.getValue(), players.getValue());
+
+            if (BookingController.isCoachSlotBooked(coachName, date, baseSlot)) {
+                // Sold out: same waitlist as venue slots - auto-booked / offered when the student cancels.
+                final String sessionLabel = "Coach Session \u2022 " + coachName;
+                final String slotForQueue = baseSlot;
+                message.setText("That hour is booked. Join its waitlist and we'll hand it to you if it opens.");
+                com.sport.view.Shared.WaitlistJoinDialog.open(sessionLabel, sport + " Coaching", date, slotForQueue,
+                        duration.getValue(), players.getValue(), amount, () -> {
+                            int pos = com.sport.controller.WaitlistController.WaitlistController
+                                    .positionFor(sessionLabel, date, slotForQueue, com.sport.view.Shared.AppSession.getEmail());
+                            message.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 13px; -fx-font-weight: bold;");
+                            message.setText("You're on the waitlist for " + slotForQueue + " on " + date
+                                    + (pos > 0 ? " (#" + pos + ")" : "") + ". Track it under My Dashboard \u2192 My Waitlists.");
+                            refreshCoachSlots();
+                        });
+                return;
+            }
 
             new PaymentView(
                     "Coach Session • " + coachName,
@@ -387,7 +422,13 @@ public class CoachSessionBookingView implements Runnable {
         for (com.sport.model.SlotModel.SlotModel s : published) {
             String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
             boolean booked = BookingController.isCoachSlotBooked(coachName, date, range);
-            coachTimeBox.getItems().add(booked ? range + "  (Booked)" : range);
+            if (booked) {
+                int waiting = com.sport.controller.WaitlistController.WaitlistController
+                        .queueCount("Coach Session \u2022 " + coachName, date, range);
+                coachTimeBox.getItems().add(range + "  (Booked" + (waiting > 0 ? " \u2022 " + waiting + " waiting" : "") + " \u2022 join waitlist)");
+            } else {
+                coachTimeBox.getItems().add(range);
+            }
         }
 
         coachTimeBox.setCellFactory(lv -> new ListCell<String>() {
@@ -400,9 +441,9 @@ public class CoachSessionBookingView implements Runnable {
                     return;
                 }
                 setText(item);
-                if (item.contains("(Booked)")) {
-                    setDisable(true);
-                    setStyle("-fx-text-fill: #6b7280;");
+                if (item.contains("(Booked")) {
+                    setDisable(false); // selectable: picking a booked hour arms the waitlist below
+                    setStyle("-fx-text-fill: #f0883e;");
                 } else {
                     setStyle(null);
                 }
@@ -410,12 +451,12 @@ public class CoachSessionBookingView implements Runnable {
         });
 
         // Keep a valid (published, non-booked) selection.
-        if (current != null && !current.contains("(Booked)")
+        if (current != null && !current.contains("(Booked")
                 && coachTimeBox.getItems().contains(current)) {
             coachTimeBox.setValue(current);
-        } else if (coachTimeBox.getItems().stream().anyMatch(s -> !s.contains("(Booked)"))) {
+        } else if (coachTimeBox.getItems().stream().anyMatch(s -> !s.contains("(Booked"))) {
             String first = coachTimeBox.getItems().stream()
-                    .filter(s -> !s.contains("(Booked)")).findFirst().orElse(null);
+                    .filter(s -> !s.contains("(Booked")).findFirst().orElse(null);
             coachTimeBox.setValue(first);
         } else {
             coachTimeBox.setValue(null);
@@ -469,12 +510,22 @@ public class CoachSessionBookingView implements Runnable {
         card.getChildren().addAll(
                 title,
                 detail("Coach", coachName),
-                detail("Sport", sport),
-                detail("Rating", rating + " ★"),
-                detail("Base Price", "₹" + basePrice + " / hour"),
-                detail("Mode", "In-person / Venue-based"),
-                detail("Location", "Pune")
-        );
+                detail("Sport", sport.isEmpty() ? "Not provided" : sport),
+                detail("Rating", rating > 0 ? rating + " ★" : "New coach"),
+                detail("Base Price", basePrice > 0 ? "₹" + basePrice + " / hour" : "Not set"));
+        if (profile != null) {
+            if (profile.has(profile.level)) {
+                card.getChildren().add(detail("Coaching level", profile.level));
+            }
+            if (profile.has(profile.experience)) {
+                card.getChildren().add(detail("Experience", profile.experience));
+            }
+            if (profile.has(profile.certificate)) {
+                card.getChildren().add(detail("Certification", profile.certificate));
+            }
+            card.getChildren().add(detail("Location", profile.has(profile.location) ? profile.location : "Not provided"));
+            card.getChildren().add(detail("KYC", profile.verified ? "Verified by admin" : "Pending"));
+        }
 
         return card;
     }
@@ -500,10 +551,9 @@ public class CoachSessionBookingView implements Runnable {
         card.getChildren().addAll(
                 title,
                 detail("Base hourly rate", "₹" + basePrice),
-                detail("Extra player fee", "₹150 per additional player"),
+                detail("Extra player fee", "₹" + EXTRA_PLAYER_FEE + " per additional player"),
                 detail("Platform fee", "Included"),
-                detail("Payment", "Demo secure checkout"),
-                detail("Cancellation", "Free up to 6 hours before")
+                detail("Payment", "Secure checkout")
         );
 
         return card;
@@ -557,7 +607,7 @@ public class CoachSessionBookingView implements Runnable {
 
     private int calculateAmount(int durationHours, int playerCount) {
         int extraPlayers = Math.max(0, playerCount - 1);
-        return (basePrice * durationHours) + (extraPlayers * 150);
+        return (basePrice * durationHours) + (extraPlayers * EXTRA_PLAYER_FEE);
     }
 
     private HBox detail(String key, String value) {

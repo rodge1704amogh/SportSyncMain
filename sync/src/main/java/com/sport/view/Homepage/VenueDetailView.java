@@ -1,10 +1,8 @@
 package com.sport.view.Homepage;
 
-import com.sport.controller.BusinessController.BusinessController;
 import com.sport.controller.PlayerController.BookingController;
 import com.sport.controller.VenueController.VenueController;
 import com.sport.model.VenueModel.VenueModel;
-import com.sport.model.BusinessModel.BusinessModel;
 import com.sport.util.ImageUtil;
 import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.AuthGuard;
@@ -14,7 +12,6 @@ import com.sport.view.Shared.WeatherCardView;
 import com.sport.view.Shared.LocationMapView;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -41,6 +38,7 @@ public class VenueDetailView implements Runnable {
     private int selectedDuration = 1;
     private int players = 6;
     private int venueBasePrice;
+    private com.sport.controller.ListingController.ListingProfile.Venue profile;
     private Label slotStatusLabel;
 
     private final FlowPane dateChips = new FlowPane(8, 8);
@@ -49,6 +47,10 @@ public class VenueDetailView implements Runnable {
     private final Label totalLabel = PremiumUI.title("—", 26);
     private final Label summaryLine = PremiumUI.small("Pick a date and slot to see the total");
     private final Button checkout = PremiumUI.primaryButton("Proceed to Secure Checkout →");
+    /** Booked slot the player tapped (waitlist candidate); null when a free slot is selected. */
+    private String waitlistSlot;
+    private final Button waitlistBtn = PremiumUI.ghostButton("\u23f3 Join Waitlist");
+    private final Label waitlistLine = PremiumUI.small("");
 
     public VenueDetailView() {
         this.businessId = 1;
@@ -64,55 +66,62 @@ public class VenueDetailView implements Runnable {
             return;
         }
 
-        final BusinessModel business = BusinessController.getBusinessById(businessId) != null
-                ? BusinessController.getBusinessById(businessId)
-                : new BusinessModel(1, "Turf Arena Baner", "Rajesh Patil", "rajesh@turfarena.com", "9876543210", 2, "password123");
-
-        VenueModel venue = VenueController.getVenueById(businessId);
-        int basePrice = venue != null ? venue.getPrice() : basePriceFor(businessId);
+        // Every fact on this page comes from the approved application / live catalog - nothing is assumed.
+        final com.sport.controller.ListingController.ListingProfile.Venue profile =
+                com.sport.controller.ListingController.ListingProfile.venue(businessId);
+        if (profile == null) {
+            new ExploreView().run(); // listing no longer exists (e.g. removed) - back to the catalog
+            return;
+        }
+        this.profile = profile;
+        VenueModel venue = VenueController.getVenueById(profile.id);
+        int basePrice = profile.price;
         this.venueBasePrice = basePrice;
-        String sportLabel = venue != null ? venue.getSport() : sportFor(businessId);
+        String sportLabel = profile.has(profile.sport) ? profile.sport : "Venue";
 
         VBox page = new VBox(24);
         page.setPadding(new Insets(28, 40, 40, 40));
         page.setStyle("-fx-background-color: " + PremiumUI.BG + ";");
 
-        page.getChildren().add(headerRow(business));
+        page.getChildren().add(headerRow());
 
         HBox body = new HBox(22);
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(
                 photoGalleryCard(venue),
-                heroCard(business, sportLabel, basePrice),
+                heroCard(sportLabel, basePrice),
                 bookingCard(basePrice),
                 summaryCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(
-                new WeatherCardView(businessId),
-        new LocationMapView(businessId),
-                venueFactsCard(business),
+                new WeatherCardView(profile.locationLabel(), profile.sport, profile.venueType),
+                new LocationMapView(profile.geocodeQuery(), profile.locationLabel(), profile.locationUrl),
+                venueFactsCard(),
                 priceCard(basePrice),
                 policiesCard(),
                 quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         page.getChildren().add(body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new VenueDetailView(businessId).run());
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(page));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
-        Homepage.mystage.setTitle("SportSync - " + business.getBusinessName());
+        Homepage.show(root);
+        Homepage.mystage.setTitle("SportSync - " + profile.name);
     }
 
-    private HBox headerRow(BusinessModel business) {
+    private HBox headerRow() {
         HBox row = new HBox(12);
         row.setAlignment(Pos.CENTER_LEFT);
 
@@ -154,25 +163,47 @@ public class VenueDetailView implements Runnable {
         return card;
     }
 
-    private VBox heroCard(BusinessModel business, String sportLabel, int basePrice) {
+    private VBox heroCard(String sportLabel, int basePrice) {
         VBox hero = PremiumUI.glassCard();
         hero.setPadding(new Insets(26));
 
         HBox badges = new HBox(9);
-        badges.getChildren().addAll(
-                PremiumUI.badge(sportLabel.toUpperCase(), ACCENT),
-                PremiumUI.badge("VERIFIED VENUE", PremiumUI.GREEN),
-                PremiumUI.badge("₹" + basePrice + "/HR BASE", PremiumUI.GOLD)
-        );
+        badges.getChildren().add(PremiumUI.badge(sportLabel.toUpperCase(), ACCENT));
+        if (profile.verified) {
+            badges.getChildren().add(PremiumUI.badge("VERIFIED VENUE", PremiumUI.GREEN));
+        }
+        if (profile.has(profile.venueType)) {
+            badges.getChildren().add(PremiumUI.badge(profile.venueType.toUpperCase(), PremiumUI.PURPLE));
+        }
+        badges.getChildren().add(basePrice > 0
+                ? PremiumUI.badge("₹" + basePrice + "/HR BASE", PremiumUI.GOLD)
+                : PremiumUI.badge("PRICE NOT SET", PremiumUI.MUTED));
 
-        hero.getChildren().addAll(
-                badges,
-                PremiumUI.title(business.getBusinessName(), 34),
-                PremiumUI.subtitle(
-                        "⭐ 4.8 (412 reviews) • Managed by " + business.getOwnerName()
-                                + " • Floodlights, parking, changing rooms and digital-pass check-in."
-                )
-        );
+        // Second line: only facts that exist on the application / live data.
+        java.util.List<String> bits = new java.util.ArrayList<>();
+        bits.add(profile.rating > 0
+                ? String.format(java.util.Locale.US, "⭐ %.1f rating", profile.rating)
+                : "⭐ New listing • no ratings yet");
+        if (profile.has(profile.ownerName)) {
+            bits.add("Managed by " + profile.ownerName);
+        }
+        if (profile.has(profile.locationLabel())) {
+            bits.add("📍 " + profile.locationLabel());
+        }
+        if (profile.publishedSlots > 0) {
+            bits.add(profile.openSlots + " of " + profile.publishedSlots + " published hours open");
+        }
+        Label line = PremiumUI.subtitle(String.join(" • ", bits));
+        line.setWrapText(true);
+
+        hero.getChildren().addAll(badges, PremiumUI.title(profile.name, 34), line);
+
+        String amenities = profile.has(profile.amenities) ? profile.amenities : null;
+        if (amenities != null) {
+            Label am = PremiumUI.small("Amenities: " + amenities);
+            am.setWrapText(true);
+            hero.getChildren().add(am);
+        }
         return hero;
     }
 
@@ -241,6 +272,7 @@ public class VenueDetailView implements Runnable {
      * area shows an honest "No slots available / All booked" message.
      */
     private void buildSlotChips(int basePrice) {
+        startSlotPolling();
         ToggleGroup group = new ToggleGroup();
         slotChips.getChildren().clear();
 
@@ -253,6 +285,9 @@ public class VenueDetailView implements Runnable {
             String start = s.getTimeSlot() == null ? "" : s.getTimeSlot().trim();
             if (start.isEmpty()) {
                 continue;
+            }
+            if (com.sport.controller.SlotController.SlotController.isExpired(s)) {
+                continue; // the hour has started - discarded automatically, never offered
             }
             int price = basePrice > 0 ? basePrice : 0;
             String range = com.sport.controller.SlotController.SlotController.slotRangeLabel(s);
@@ -267,6 +302,10 @@ public class VenueDetailView implements Runnable {
             chip.setOnAction(e -> {
                 selectedSlot = slotTime;
                 slotPrice = price;
+                waitlistSlot = null;
+                waitlistBtn.setVisible(false);
+                waitlistBtn.setManaged(false);
+                waitlistLine.setText("");
                 restyle(slotChips, chip);
                 refreshTotal();
             });
@@ -298,6 +337,8 @@ public class VenueDetailView implements Runnable {
             long open = published.stream()
                     .filter(s -> !BookingController.isSlotBooked(venueName(), selectedDate,
                             s.getTimeSlot() == null ? "" : s.getTimeSlot().trim()))
+                    .filter(s -> !com.sport.controller.WaitlistController.WaitlistController.isSlotHeld(venueName(), selectedDate,
+                            s.getTimeSlot() == null ? "" : s.getTimeSlot().trim()))
                     .count();
             if (open <= 0) {
                 slotStatusLabel.setText("All published hours on " + selectedDate + " are booked. Try another date.");
@@ -325,18 +366,171 @@ public class VenueDetailView implements Runnable {
 
             boolean booked = BookingController.isSlotBooked(venueName(), selectedDate, slotTime);
 
-            chip.setDisable(booked);
-            if (booked) {
+            // Booked slots stay clickable: tapping one arms the waitlist for that hour.
+            chip.setDisable(false);
+            if (booked && heldByMe(slotTime)) {
                 chip.setSelected(false);
-                chip.setStyle("-fx-background-color: #21262d; -fx-text-fill: #6b7280;"
-                        + " -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14;"
-                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
+                String base = chip.getText().split("\u2022")[0].trim();
+                chip.setText(base + "  \u2022  BOOKED BY YOU");
+                chip.setStyle("-fx-background-color: #0f2a3a; -fx-text-fill: #58a6ff;"
+                        + " -fx-border-color: #1f6feb; -fx-background-radius: 14; -fx-border-radius: 14;"
+                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-cursor: hand;");
+                chip.setTooltip(new javafx.scene.control.Tooltip("This is your booking. Cancel it from My Bookings to free the hour."));
+                chip.setOnAction(e -> {
+                    chip.setSelected(false);
+                    selectedSlot = null;
+                    refreshTotal();
+                    waitlistLine.setText("You already hold " + base + " on " + selectedDate + ". Manage it under My Bookings.");
+                    waitlistLine.setStyle("-fx-text-fill: #58a6ff; -fx-font-size: 12px;");
+                    waitlistBtn.setVisible(false);
+                    waitlistBtn.setManaged(false);
+                });
                 if (slotTime.equals(selectedSlot)) {
                     selectedSlot = null;
                     refreshTotal();
                 }
+            } else if (booked) {
+                chip.setSelected(false);
+                long[] q = com.sport.controller.WaitlistController.WaitlistController
+                        .slotSummary(venueName(), selectedDate, slotTime);
+                int waiting = (int) (q[0] + q[1]);
+                int myPos = AppSession.getEmail() == null ? -1 : com.sport.controller.WaitlistController.WaitlistController
+                        .positionFor(venueName(), selectedDate, slotTime, AppSession.getEmail());
+                String base = chip.getText().split("\u2022")[0].trim();
+                chip.setText(base + "  \u2022  FULL"
+                        + (q[1] > 0 ? " \u2022 held " + Math.max(1, q[2] / 60000L) + " min" : "")
+                        + (waiting > 0 ? " \u2022 " + waiting + " waiting" : "")
+                        + (myPos > 0 ? " \u2022 you're #" + myPos : ""));
+                chip.setStyle("-fx-background-color: #2a1f1f; -fx-text-fill: #f0883e;"
+                        + " -fx-border-color: #6e3b1f; -fx-background-radius: 14; -fx-border-radius: 14;"
+                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-cursor: hand;");
+                chip.setTooltip(new javafx.scene.control.Tooltip("This hour is booked. Tap to join the waitlist - "
+                        + "we hold it for you the moment it opens up."));
+                chip.setOnAction(e -> {
+                    chip.setSelected(false);
+                    waitlistSlot = slotTime;
+                    selectedSlot = null;
+                    refreshTotal();
+                    waitlistLine.setText(base + " on " + selectedDate + " is full"
+                            + (waiting > 0 ? " (" + waiting + " already waiting)" : "")
+                            + ". Join the waitlist and we'll hold it for you when it opens.");
+                    waitlistLine.setStyle("-fx-text-fill: #f0883e; -fx-font-size: 12px;");
+                    waitlistBtn.setVisible(true);
+                    waitlistBtn.setManaged(true);
+                });
+                if (slotTime.equals(selectedSlot)) {
+                    selectedSlot = null;
+                    refreshTotal();
+                }
+            } else if (com.sport.controller.WaitlistController.WaitlistController.isSlotHeld(venueName(), selectedDate, slotTime)) {
+                // Freed, but reserved for the waitlist player who was offered it - nobody else can take it yet.
+                chip.setSelected(false);
+                long[] q = com.sport.controller.WaitlistController.WaitlistController.slotSummary(venueName(), selectedDate, slotTime);
+                String base = chip.getText().split("\u2022")[0].trim();
+                chip.setText(base + "  \u2022  HELD for waitlist \u2022 " + Math.max(1, q[2] / 60000L) + " min");
+                chip.setStyle("-fx-background-color: #1f2a1f; -fx-text-fill: #3fb950;"
+                        + " -fx-border-color: #2ea043; -fx-background-radius: 14; -fx-border-radius: 14;"
+                        + " -fx-padding: 8 16 8 16; -fx-font-size: 12px; -fx-cursor: hand;");
+                chip.setTooltip(new javafx.scene.control.Tooltip("A waitlisted player has this hour on hold. "
+                        + "If they pass, it goes to the next in line - join the queue to be next."));
+                chip.setOnAction(e -> {
+                    chip.setSelected(false);
+                    waitlistSlot = slotTime;
+                    selectedSlot = null;
+                    refreshTotal();
+                    waitlistLine.setText(base + " on " + selectedDate + " is on hold for a waitlisted player."
+                            + " Join the queue to be next if they pass.");
+                    waitlistLine.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px;");
+                    waitlistBtn.setVisible(true);
+                    waitlistBtn.setManaged(true);
+                });
+                if (slotTime.equals(selectedSlot)) {
+                    selectedSlot = null;
+                    refreshTotal();
+                }
+            } else if (slotTime.equals(waitlistSlot)) {
+                // The slot the player was waiting on is free again: clear the waitlist prompt.
+                waitlistSlot = null;
+                waitlistBtn.setVisible(false);
+                waitlistBtn.setManaged(false);
+                waitlistLine.setText("Good news - " + slotTime + " just opened up. Pick it and book.");
+                waitlistLine.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px; -fx-font-weight: bold;");
             }
         }
+    }
+
+    /** Re-checks availability every few seconds so FULL / HELD / open states follow other users' actions. */
+    private javafx.animation.Timeline slotPoll;
+    private String lastSlotFingerprint;
+
+    /** True when the signed-in player owns the live booking for this hour. */
+    private boolean heldByMe(String slotTime) {
+        String me = AppSession.getEmail();
+        if (me == null || me.isEmpty()) {
+            return false;
+        }
+        for (com.sport.model.PlayerModel.BookingModel b : com.sport.controller.PlayerController.PlayerStats.myBookings()) {
+            if (b == null || b.getStatus() != null && b.getStatus().toUpperCase().contains("CANCEL")) {
+                continue;
+            }
+            if (b.getVenueName() != null && b.getVenueName().trim().equalsIgnoreCase(venueName().trim())
+                    && com.sport.controller.WaitlistController.WaitlistController.slotKey(venueName(), b.getBookingDate(), b.getTimeSlot())
+                       .equalsIgnoreCase(com.sport.controller.WaitlistController.WaitlistController.slotKey(venueName(), selectedDate, slotTime))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Rebuilds the hour chips from live data (FULL -> open, open -> FULL, HELD countdown) keeping the pick. */
+    private void refreshSlotChipsLive() {
+        String keep = selectedSlot;
+        buildSlotChips(venueBasePrice);
+        if (keep == null) {
+            return;
+        }
+        for (javafx.scene.Node n : slotChips.getChildren()) {
+            if (n instanceof ToggleButton && keep.equals(((ToggleButton) n).getUserData())) {
+                ToggleButton chip = (ToggleButton) n;
+                if (!chip.getText().contains("FULL") && !chip.getText().contains("HELD")) {
+                    selectedSlot = keep;
+                    chip.setSelected(true);
+                    restyle(slotChips, chip);
+                    refreshTotal();
+                }
+            }
+        }
+    }
+
+    private void startSlotPolling() {
+        if (slotPoll != null) {
+            return;
+        }
+        int seconds = Math.max(1, Integer.getInteger("sportsync.live.seconds", 5));
+        slotPoll = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(seconds), ev -> {
+            if (slotChips.getScene() == null) {
+                slotPoll.stop();
+                slotPoll = null;
+                return;
+            }
+            new Thread(() -> {
+                String fp;
+                try {
+                    // minute bucket so "held N min" countdowns tick even when nothing else changed
+                    fp = com.sport.view.Shared.LiveRefresh.fingerprint() + "|m" + (System.currentTimeMillis() / 60000L);
+                } catch (Exception ex) {
+                    return;
+                }
+                javafx.application.Platform.runLater(() -> {
+                    if (lastSlotFingerprint != null && !lastSlotFingerprint.equals(fp)) {
+                        refreshSlotChipsLive();
+                    }
+                    lastSlotFingerprint = fp;
+                });
+            }, "venue-slot-live").start();
+        }));
+        slotPoll.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        slotPoll.play();
     }
 
     private void buildDurationChips() {
@@ -445,6 +639,15 @@ public class VenueDetailView implements Runnable {
                 return;
             }
 
+            // The hour may have started while this page was open: never send it to payment.
+            if (BookingController.slotHasPassed(selectedDate, selectedSlot)) {
+                selectedSlot = null;
+                buildSlotChips(venueBasePrice);
+                refreshTotal();
+                summaryLine.setText("That hour has already started and is no longer bookable. Please pick another slot.");
+                summaryLine.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                return;
+            }
             // Double-booking guard (server-side logic): refuse an already-booked slot.
             if (BookingController.isSlotBooked(venueName(), selectedDate, selectedSlot)) {
                 applySlotAvailability();
@@ -453,32 +656,86 @@ public class VenueDetailView implements Runnable {
                 return;
             }
 
-            new PaymentView(venueName(), sportFor(businessId), selectedDate, selectedSlot,
-                    selectedDuration, players, slotPrice * selectedDuration, "VENUE_DETAIL").run();
+            final String payVenue = venueName();
+            final String paySport = sportLabel();
+            final String payDate = selectedDate;
+            final String paySlot = selectedSlot;
+            final int payDuration = selectedDuration;
+            final int payPlayers = players;
+            final int payAmount = slotPrice * selectedDuration;
+            com.sport.view.Shared.SportSplashView.play(paySport, payVenue, com.sport.view.Shared.SportSplashView.BOOK,
+                    () -> new PaymentView(payVenue, paySport, payDate, paySlot,
+                            payDuration, payPlayers, payAmount, "VENUE_DETAIL").run());
         });
 
-        card.getChildren().addAll(top, summaryLine, checkout);
+        // ---- Waitlist (shown when the player taps a FULL slot) ----
+        waitlistBtn.setMaxWidth(Double.MAX_VALUE);
+        waitlistBtn.setVisible(false);
+        waitlistBtn.setManaged(false);
+        waitlistLine.setWrapText(true);
+        waitlistBtn.setOnAction(e -> {
+            final String slot = waitlistSlot;
+            if (slot == null || selectedDate == null) {
+                waitlistLine.setText("Tap a FULL hour above to join its waitlist.");
+                waitlistLine.setStyle("-fx-text-fill: #f85149; -fx-font-size: 12px;");
+                return;
+            }
+            final int price = venueBasePrice > 0 ? venueBasePrice : slotPrice;
+            AuthGuard.requirePlayer(() -> com.sport.view.Shared.WaitlistJoinDialog.open(
+                    venueName(), sportLabel(), selectedDate, slot,
+                    selectedDuration, players, price * selectedDuration,
+                    () -> {
+                        int pos = com.sport.controller.WaitlistController.WaitlistController
+                                .positionFor(venueName(), selectedDate, slot, AppSession.getEmail());
+                        waitlistLine.setText("You're on the waitlist for " + slot + " on " + selectedDate
+                                + (pos > 0 ? " (position #" + pos + ")" : "")
+                                + ". Track it under My Dashboard \u2192 My Waitlists.");
+                        waitlistLine.setStyle("-fx-text-fill: #3fb950; -fx-font-size: 12px; -fx-font-weight: bold;");
+                        waitlistBtn.setVisible(false);
+                        waitlistBtn.setManaged(false);
+                        applySlotAvailability();
+                    }));
+        });
+
+        card.getChildren().addAll(top, summaryLine, checkout, waitlistLine, waitlistBtn);
         return card;
     }
 
+    /** Catalog name of this venue - bookings, slots and waitlists are keyed by it. */
     private String venueName() {
-        BusinessModel business = BusinessController.getBusinessById(businessId);
-        return business != null ? business.getBusinessName() : "Turf Arena Baner";
+        return profile != null ? profile.name : "";
     }
 
-    private VBox venueFactsCard(BusinessModel business) {
+    private String sportLabel() {
+        return profile != null && profile.has(profile.sport) ? profile.sport : "Venue";
+    }
+
+    private VBox venueFactsCard() {
         VBox card = PremiumUI.card();
 
         Label title = PremiumUI.title("Venue Details", 20);
+        Label sub = PremiumUI.small("As submitted in the partner's verified application.");
 
-        card.getChildren().addAll(
-                title,
-                factRow("Owner", business.getOwnerName()),
-                factRow("Contact", business.getPhone()),
-                factRow("Email", business.getEmail()),
-                factRow("Locations", String.valueOf(business.getVenueCount()))
+        card.getChildren().addAll(title, sub,
+                factRow("Owner", profile.ownerName),
+                factRow("Contact", profile.phone),
+                factRow("Email", profile.email),
+                factRow("Sport", profile.sport),
+                factRow("Venue type", profile.venueType),
+                factRow("Ownership", profile.ownership),
+                factRow("Area", profile.area),
+                factRow("Address", profile.address),
+                factRow("Verified since", profile.verifiedOn),
+                factRow("Published hours", profile.publishedSlots > 0
+                        ? profile.openSlots + " open / " + profile.publishedSlots + " total" : "None yet"),
+                factRow("Bookings so far", String.valueOf(profile.completedBookings))
         );
-
+        if (profile.has(profile.locationUrl)) {
+            Button maps = PremiumUI.ghostButton("Open in Google Maps →");
+            maps.setMaxWidth(Double.MAX_VALUE);
+            maps.setOnAction(e -> Homepage.openUrl(profile.locationUrl));
+            card.getChildren().add(maps);
+        }
         return card;
     }
 
@@ -487,7 +744,16 @@ public class VenueDetailView implements Runnable {
         row.setAlignment(Pos.CENTER_LEFT);
 
         Label k = PremiumUI.small(key);
-        Label v = PremiumUI.title(value == null ? "—" : value, 14);
+        k.setMinWidth(Label.USE_PREF_SIZE);
+        boolean missing = value == null || value.trim().isEmpty();
+        Label v = PremiumUI.title(missing ? "Not provided" : value.trim(), 14);
+        if (missing) {
+            v.setStyle("-fx-text-fill: " + PremiumUI.MUTED + "; -fx-font-size: 13px;");
+        }
+        v.setWrapText(true);
+        v.setMaxWidth(230);
+        v.setAlignment(Pos.CENTER_RIGHT);
+        v.setTextAlignment(javafx.scene.text.TextAlignment.RIGHT);
 
         row.getChildren().addAll(k, PremiumUI.spacer(), v);
         return row;
@@ -497,14 +763,13 @@ public class VenueDetailView implements Runnable {
         VBox card = PremiumUI.card();
 
         Label title = PremiumUI.title("Rate Card", 20);
-        int peak = (int) Math.round(basePrice * 1.25 / 25.0) * 25;
 
         card.getChildren().addAll(
                 title,
-                factRow("Morning / Day", "₹" + basePrice + " / hr"),
-                factRow("Evening peak", "₹" + peak + " / hr"),
+                factRow("Base price", basePrice > 0 ? "₹" + basePrice + " / hr" : "Not set by partner yet"),
+                factRow("Billing", "Base price × hours booked"),
                 factRow("Digital pass", "Free"),
-                factRow("Cancellation", "Free 12h before slot")
+                factRow("Payment", "Secure checkout, instant confirmation")
         );
 
         return card;
@@ -575,41 +840,4 @@ public class VenueDetailView implements Runnable {
                 : "-fx-background-color: #161b22; -fx-text-fill: #c9d1d9; -fx-border-color: #30363d; -fx-background-radius: 14; -fx-border-radius: 14; -fx-padding: 8 16 8 16; -fx-font-size: 12px;");
     }
 
-    private int basePriceFor(int id) {
-        if (id == 2) {
-            return 400;
-        }
-        if (id == 3) {
-            return 1200;
-        }
-        if (id == 4) {
-            return 700;
-        }
-        if (id == 5) {
-            return 550;
-        }
-        if (id == 6) {
-            return 250;
-        }
-        return 900;
-    }
-
-    private String sportFor(int id) {
-        if (id == 2) {
-            return "Badminton";
-        }
-        if (id == 3) {
-            return "Cricket";
-        }
-        if (id == 4) {
-            return "Tennis";
-        }
-        if (id == 5) {
-            return "Swimming";
-        }
-        if (id == 6) {
-            return "Gaming";
-        }
-        return "Football / Box Cricket";
-    }
 }

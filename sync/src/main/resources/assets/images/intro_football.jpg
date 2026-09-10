@@ -1,0 +1,380 @@
+=====================================================================
+ SportSync FIX BATCH 1  -  lock deadlock + payment key handling
+=====================================================================
+ Run from your SportSync project root (the folder that contains
+ pom.xml) - or pass the project path as an argument.
+
+   1. Waitlist <-> Booking lock-order deadlock (UI freeze) is fixed:
+      a freed slot is handed to the waitlist OFF the booking locks,
+      so the waitlist monitor and the booking/SLOT locks can never be
+      held in opposite orders on two threads.
+   2. The shared Razorpay TEST key pair that was committed in source
+      is removed. Payments now require YOUR OWN key pair from
+      sportsync.env (or env var / -D flag). Checkout shows a clear
+      "keys not configured" message instead of silently using the
+      shared account.
+   3. Dead code in BookingController.getBookingsForPartner removed.
+
+ Safety:
+   - Before a file is changed, an untouched copy is saved next to it
+     as  <file>.fix001.bak  (one backup per file, never overwritten,
+     so re-runs keep the original). Delete them anytime with:
+        find . -name '*.fix001.bak' -delete
+   - Each patch is a precise find-and-replace; it is skipped if
+     already applied, so this block is safe to run more than once.
+   - At the end it runs  mvn clean compile  and reports BUILD SUCCESS
+     or BUILD FAILED (skipped if Maven is not installed).
+=====================================================================
+python3 - <<'PY'
+import os, sys, shutil
+
+def project_root():
+    root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.getcwd())
+    if os.path.isfile(os.path.join(root, 'pom.xml')):
+        return root
+    d = root
+    while d and not os.path.isfile(os.path.join(d, 'pom.xml')):
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    if os.path.isfile(os.path.join(d, 'pom.xml')):
+        return d
+    print("ERROR: pom.xml not found. Run this from the SportSync project folder, or pass its path.")
+    sys.exit(1)
+
+ROOT = project_root()
+print("Project root:", ROOT)
+
+PATCHES = []
+
+def add(path, old, new, what):
+    PATCHES.append((path, old, new, what))
+
+# ---------------------------------------------------------------- 1. deadlock fix
+WL = "src/main/java/com/sport/controller/WaitlistController/WaitlistController.java"
+add(WL,
+    "    private static final java.util.Set<String> heldSlots = java.util.concurrent.ConcurrentHashMap.newKeySet();\n"
+    "\n"
+    "    static {",
+    "    private static final java.util.Set<String> heldSlots = java.util.concurrent.ConcurrentHashMap.newKeySet();\n"
+    "\n"
+    "    /**\n"
+    "     * Single background worker that hands a freed slot to the queue OFF the\n"
+    "     * caller's locks. BookingController cancels/expires bookings while holding\n"
+    "     * its own monitor (and SLOT_LOCK); reconciling the waitlist inline from\n"
+    "     * there meant the waitlist monitor and the booking locks could be held in\n"
+    "     * opposite orders on two threads - a deadlock that froze the UI. This\n"
+    "     * executor removes that inversion: the caller never waits for the queue.\n"
+    "     */\n"
+    "    private static final java.util.concurrent.Executor FREED_SLOTS =\n"
+    "            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {\n"
+    "                Thread t = new Thread(r, \"waitlist-freed-slot\");\n"
+    "                t.setDaemon(true);\n"
+    "                return t;\n"
+    "            });\n"
+    "\n"
+    "    /**\n"
+    "     * Queues an immediate reconcile for a freed slot without blocking the\n"
+    "     * caller's locks (the periodic engine still covers it if the queue is\n"
+    "     * ever unavailable). Safe to call from any thread.\n"
+    "     */\n"
+    "    public static void scheduleSlotFreed(String venueName, String bookingDate, String timeSlot) {\n"
+    "        try {\n"
+    "            FREED_SLOTS.execute(() -> {\n"
+    "                try {\n"
+    "                    onSlotFreed(venueName, bookingDate, timeSlot);\n"
+    "                } catch (Throwable t) {\n"
+    "                    System.out.println(\"Waitlist hand-off skipped: \" + t.getMessage());\n"
+    "                }\n"
+    "            });\n"
+    "        } catch (Exception e) {\n"
+    "            System.out.println(\"Waitlist hand-off queue rejected: \" + e.getMessage());\n"
+    "        }\n"
+    "    }\n"
+    "\n"
+    "    static {",
+    "WaitlistController: add off-lock scheduleSlotFreed()")
+
+BK = "src/main/java/com/sport/controller/PlayerController/BookingController.java"
+
+add(BK,
+    "            try {\n"
+    "                com.sport.controller.WaitlistController.WaitlistController.onSlotFreed(b.getVenueName(), b.getBookingDate(), b.getTimeSlot());\n"
+    "            } catch (Throwable t) {\n"
+    "                System.out.println(\"Waitlist hand-off skipped: \" + t.getMessage());\n"
+    "            }",
+    "            // Hand the freed hour to the queue OFF this lock (see\n"
+    "            // WaitlistController.scheduleSlotFreed) so the booking monitor\n"
+    "            // and the waitlist monitor are never held in opposite orders.\n"
+    "            com.sport.controller.WaitlistController.WaitlistController\n"
+    "                    .scheduleSlotFreed(b.getVenueName(), b.getBookingDate(), b.getTimeSlot());",
+    "BookingController: releaseExpiredCheckouts -> scheduleSlotFreed")
+
+add(BK,
+    "        com.sport.dao.PaymentDao.PaymentGateway.cancel(b.getPaymentLinkId());\n"
+    "        try {\n"
+    "            com.sport.controller.WaitlistController.WaitlistController.onSlotFreed(b.getVenueName(), b.getBookingDate(), b.getTimeSlot());\n"
+    "        } catch (Throwable t) {\n"
+    "            System.out.println(\"Waitlist hand-off skipped: \" + t.getMessage());\n"
+    "        }\n"
+    "        return true;",
+    "        com.sport.dao.PaymentDao.PaymentGateway.cancel(b.getPaymentLinkId());\n"
+    "        com.sport.controller.WaitlistController.WaitlistController\n"
+    "                .scheduleSlotFreed(b.getVenueName(), b.getBookingDate(), b.getTimeSlot());\n"
+    "        return true;",
+    "BookingController: abandonCheckout -> scheduleSlotFreed")
+
+add(BK,
+    "        // Hand the freed slot to the queue right now (no waiting for the engine tick).\n"
+    "        boolean offered = false;\n"
+    "        try {\n"
+    "            offered = com.sport.controller.WaitlistController.WaitlistController\n"
+    "                    .onSlotFreed(b.getVenueName(), b.getBookingDate(), b.getTimeSlot());\n"
+    "        } catch (Throwable t) {\n"
+    "            System.out.println(\"Waitlist hand-off skipped: \" + t.getMessage());\n"
+    "        }\n"
+    "        return new CancelResult(b, null, refund, offered);",
+    "        // Hand the freed slot to the queue off this lock (no waiting for the\n"
+    "        // engine tick, and no lock-order inversion with the waitlist engine).\n"
+    "        boolean offered = com.sport.controller.WaitlistController.WaitlistController\n"
+    "                .queueCount(b.getVenueName(), b.getBookingDate(), b.getTimeSlot()) > 0;\n"
+    "        com.sport.controller.WaitlistController.WaitlistController\n"
+    "                .scheduleSlotFreed(b.getVenueName(), b.getBookingDate(), b.getTimeSlot());\n"
+    "        return new CancelResult(b, null, refund, offered);",
+    "BookingController: cancelBooking -> scheduleSlotFreed")
+
+# ---------------------------------------------------------------- 2. dead code
+add(BK,
+    "        // Fallback: match by email too in case data was stored that way.\n"
+    "        String email = partnerEmail.trim().toLowerCase(Locale.ROOT);\n"
+    "\n"
+    "        for (BookingModel b : getAllBookings()) {",
+    "        for (BookingModel b : getAllBookings()) {",
+    "BookingController: remove unused 'email' fallback variable")
+
+add(BK,
+    "            if (!matched && b.getPlayerEmail() != null\n"
+    "                    && b.getPlayerEmail().trim().toLowerCase(Locale.ROOT).equals(email)) {\n"
+    "                // (partner-owned demo seed data may carry the owner email)\n"
+    "                matched = false;\n"
+    "            }\n"
+    "            if (matched) {\n"
+    "                result.add(b);\n"
+    "            }",
+    "            if (matched) {\n"
+    "                result.add(b);\n"
+    "            }",
+    "BookingController: remove no-op matched=false block")
+
+# ---------------------------------------------------------------- 3. payment keys
+PG = "src/main/java/com/sport/dao/PaymentDao/PaymentGateway.java"
+
+add(PG,
+    "    // Fallback TEST keys (no real money can move with rzp_test_ keys). Override via sportsync.env.\n"
+    "    private static final String DEFAULT_KEY_ID = \"rzp_test_TVu2yBjXobO3WP\";\n"
+    "    private static final String DEFAULT_KEY_SECRET = \"HdRYiYNwdiJCamKmta4icCiI\";",
+    "    // No keys are shipped in the source. Payments require the operator's own\n"
+    "    // Razorpay key pair (JVM property / environment variable / sportsync.env).\n"
+    "    // When they are absent, checkout is disabled with a clear configuration\n"
+    "    // message instead of silently using a shared account.",
+    "PaymentGateway: remove committed TEST key pair")
+
+add(PG,
+    "    public static String keyId() {\n"
+    "        String k = AppConfig.get(\"SPORTSYNC_RAZORPAY_KEY_ID\");\n"
+    "        return k == null || k.isEmpty() ? DEFAULT_KEY_ID : k;\n"
+    "    }\n"
+    "\n"
+    "    private static String keySecret() {\n"
+    "        String k = AppConfig.get(\"SPORTSYNC_RAZORPAY_KEY_SECRET\");\n"
+    "        return k == null || k.isEmpty() ? DEFAULT_KEY_SECRET : k;\n"
+    "    }\n"
+    "\n"
+    "    public static boolean isTestMode() {\n"
+    "        return keyId().startsWith(\"rzp_test_\");\n"
+    "    }\n"
+    "\n"
+    "    /** \"TEST keys (built-in)\" / \"TEST keys (sportsync.env)\" / \"LIVE keys (env)\" - for the status line. */\n"
+    "    public static String keySourceLabel() {\n"
+    "        String src = AppConfig.sourceOf(\"SPORTSYNC_RAZORPAY_KEY_ID\");\n"
+    "        boolean configured = AppConfig.has(\"SPORTSYNC_RAZORPAY_KEY_ID\");\n"
+    "        return (isTestMode() ? \"TEST keys\" : \"LIVE keys\") + \" (\" + (configured ? src : \"built-in\") + \")\";\n"
+    "    }",
+    "    public static String keyId() {\n"
+    "        return AppConfig.get(\"SPORTSYNC_RAZORPAY_KEY_ID\");\n"
+    "    }\n"
+    "\n"
+    "    private static String keySecret() {\n"
+    "        return AppConfig.get(\"SPORTSYNC_RAZORPAY_KEY_SECRET\");\n"
+    "    }\n"
+    "\n"
+    "    /** True when a usable key pair (id + secret) is configured. */\n"
+    "    public static boolean isConfigured() {\n"
+    "        String k = keyId();\n"
+    "        String s = keySecret();\n"
+    "        return k != null && !k.trim().isEmpty() && s != null && !s.trim().isEmpty();\n"
+    "    }\n"
+    "\n"
+    "    /** True when no LIVE key is in use (keys absent or rzp_test_...), i.e. no real money can move. */\n"
+    "    public static boolean isTestMode() {\n"
+    "        String k = keyId();\n"
+    "        return k == null || k.trim().isEmpty() || k.trim().startsWith(\"rzp_test_\");\n"
+    "    }\n"
+    "\n"
+    "    /** \"TEST keys (sportsync.env)\" / \"LIVE keys (env)\" / \"keys not configured\" - for the status line. */\n"
+    "    public static String keySourceLabel() {\n"
+    "        if (!isConfigured()) {\n"
+    "            return \"keys not configured\";\n"
+    "        }\n"
+    "        String src = AppConfig.sourceOf(\"SPORTSYNC_RAZORPAY_KEY_ID\");\n"
+    "        return (isTestMode() ? \"TEST keys\" : \"LIVE keys\") + \" (\" + src + \")\";\n"
+    "    }",
+    "PaymentGateway: config-only keys + isConfigured()")
+
+add(PG,
+    "    private static JSONObject call(String method, String url, String body) throws GatewayException {\n"
+    "        String credentials = keyId() + \":\" + keySecret();",
+    "    private static JSONObject call(String method, String url, String body) throws GatewayException {\n"
+    "        if (!isConfigured()) {\n"
+    "            throw new GatewayException(Failure.AUTH, 0,\n"
+    "                    \"Payment keys are not configured - set SPORTSYNC_RAZORPAY_KEY_ID and \"\n"
+    "                            + \"SPORTSYNC_RAZORPAY_KEY_SECRET in sportsync.env.\");\n"
+    "        }\n"
+    "        String credentials = keyId() + \":\" + keySecret();",
+    "PaymentGateway: guard call() when keys missing")
+
+add(PG,
+    "            case AUTH:\n"
+    "                return \"The payment gateway rejected SportSync's keys. Set SPORTSYNC_RAZORPAY_KEY_ID / _KEY_SECRET in sportsync.env.\";",
+    "            case AUTH:\n"
+    "                return isConfigured()\n"
+    "                        ? \"The payment gateway rejected SportSync's keys. Check SPORTSYNC_RAZORPAY_KEY_ID / _KEY_SECRET in sportsync.env.\"\n"
+    "                        : \"Payments are not configured yet. Add your own SPORTSYNC_RAZORPAY_KEY_ID and SPORTSYNC_RAZORPAY_KEY_SECRET to sportsync.env, then restart the app.\";",
+    "PaymentGateway: explain() for missing keys")
+
+RZ = "src/main/java/com/sport/dao/PaymentDao/Razorpay.java"
+
+add(RZ,
+    "        Label badge = new Label(PaymentGateway.isTestMode() ? \"SECURE CHECKOUT \\u2022 TEST MODE\" : \"SECURE CHECKOUT\");",
+    "        Label badge = new Label(PaymentGateway.isConfigured()\n"
+    "                ? (PaymentGateway.isTestMode() ? \"SECURE CHECKOUT \\u2022 TEST MODE\" : \"SECURE CHECKOUT\")\n"
+    "                : \"SECURE CHECKOUT \\u2022 KEYS NOT CONFIGURED\");",
+    "Razorpay: badge reflects missing keys")
+
+add(RZ,
+    "        if (reserveError != null) {\n"
+    "            status.setStyle(\"-fx-font-size: 12px; -fx-text-fill: #f85149;\");\n"
+    "            status.setText(reserveError);\n"
+    "            payButton.setDisable(true);\n"
+    "            verifyButton.setDisable(true);\n"
+    "            backButton.setText(\"\\u2190 Back to My Bookings\");\n"
+    "        }",
+    "        if (reserveError != null) {\n"
+    "            status.setStyle(\"-fx-font-size: 12px; -fx-text-fill: #f85149;\");\n"
+    "            status.setText(reserveError);\n"
+    "            payButton.setDisable(true);\n"
+    "            verifyButton.setDisable(true);\n"
+    "            backButton.setText(\"\\u2190 Back to My Bookings\");\n"
+    "        } else if (!PaymentGateway.isConfigured()) {\n"
+    "            status.setStyle(\"-fx-font-size: 12px; -fx-text-fill: #d29922;\");\n"
+    "            status.setText(\"Payments are not configured on this machine. Add SPORTSYNC_RAZORPAY_KEY_ID and \"\n"
+    "                    + \"SPORTSYNC_RAZORPAY_KEY_SECRET (your own Razorpay keys) to sportsync.env, restart, then book again. \"\n"
+    "                    + \"Nothing was charged.\");\n"
+    "            payButton.setDisable(true);\n"
+    "            verifyButton.setDisable(true);\n"
+    "        }",
+    "Razorpay: disable pay buttons when keys missing")
+
+add("sportsync.env.example",
+    "# --- Razorpay (payments). Leave empty to use SportSync's built-in TEST keys (no real money).\n"
+    "# NOTE: a Razorpay TEST account may create at most 30 payment links in total - once the shared\n"
+    "# built-in test account hits that limit, checkout shows a clear message; put your own test keys here.\n"
+    "SPORTSYNC_RAZORPAY_KEY_ID=\n"
+    "SPORTSYNC_RAZORPAY_KEY_SECRET=",
+    "# --- Razorpay (payments). REQUIRED for checkout: your own Razorpay key pair\n"
+    "# (Razorpay dashboard -> Settings -> API Keys). rzp_test_ keys are for practising\n"
+    "# (no real money moves); switch to rzp_live_ keys only for real payments.\n"
+    "# Note: a TEST account may create at most 30 payment links in total.\n"
+    "SPORTSYNC_RAZORPAY_KEY_ID=\n"
+    "SPORTSYNC_RAZORPAY_KEY_SECRET=",
+    "sportsync.env.example: document required keys")
+
+# ---------------------------------------------------------------- apply
+ok = fail = skip = 0
+backed_up = set()
+for path, old, new, what in PATCHES:
+    full = os.path.join(ROOT, path)
+    if not os.path.isfile(full):
+        print("[MISS ]", what, "- file not found:", path)
+        fail += 1
+        continue
+    content = open(full, encoding="utf-8").read()
+    if old in content:
+        # one pristine backup per file, taken before the first write (never overwritten)
+        backup = full + ".fix001.bak"
+        if full not in backed_up and not os.path.exists(backup):
+            shutil.copy2(full, backup)
+            backed_up.add(full)
+            print("[BAK  ]", backup)
+        open(full, "w", encoding="utf-8").write(content.replace(old, new, 1))
+        print("[ OK  ]", what)
+        ok += 1
+    elif new in content:
+        print("[SKIP ]", what, "- already applied")
+        skip += 1
+    else:
+        print("[FAIL ]", what, "- pattern not found in", path)
+        fail += 1
+
+# ---------------------------------------------------------------- verify
+def has(path, marker):
+    p = os.path.join(ROOT, path)
+    return os.path.isfile(p) and marker in open(p, encoding="utf-8").read()
+
+checks = [
+    (WL, "scheduleSlotFreed", "WaitlistController.scheduleSlotFreed present"),
+    (BK, "scheduleSlotFreed", "BookingController uses scheduleSlotFreed"),
+    (BK, "queueCount(b.getVenueName()", "cancelBooking computes offered from queueCount"),
+    (BK, "String email = partnerEmail", "dead 'email' variable removed (must be absent)"),
+    (PG, "isConfigured()", "PaymentGateway.isConfigured() present"),
+    (PG, "DEFAULT_KEY_SECRET", "committed secret removed (must be absent)"),
+    (RZ, "KEYS NOT CONFIGURED", "Razorpay keys-missing message present"),
+    ("sportsync.env.example", "REQUIRED for checkout", "env example updated"),
+]
+print()
+for path, marker, label in checks:
+    present = has(path, marker)
+    if marker in ("String email = partnerEmail", "DEFAULT_KEY_SECRET"):
+        print(("[ OK  ]" if not present else "[FAIL ]"), label)
+        if present:
+            fail += 1
+        continue
+    print(("[ OK  ]" if present else "[FAIL ]"), label)
+    if not present:
+        fail += 1
+
+# ---------------------------------------------------------------- build check
+print()
+print("Verifying build (mvn clean compile) ...")
+mvn = shutil.which("mvn")
+if not mvn and os.path.isfile(os.path.join(ROOT, "mvnw")):
+    mvn = os.path.join(ROOT, "mvnw")
+if not mvn:
+    print("[SKIP ] Maven not found on PATH - run 'mvn clean compile' yourself to verify.")
+else:
+    import subprocess
+    rc = subprocess.run([mvn, "clean", "compile"], cwd=ROOT).returncode
+    if rc == 0:
+        print("[ OK  ] BUILD SUCCESS - the patched project compiles.")
+    else:
+        print("[FAIL ] BUILD FAILED (exit %d) - review the errors above; restore originals with: find . -name '*.fix001.bak' | while read f; do cp \"$f\" \"${f%.fix001.bak}\"; done" % rc)
+        fail += 1
+
+print()
+print("Applied %d, skipped %d, failed %d." % (ok, skip, fail))
+if fail == 0:
+    print("Batch 1 complete. Launch with:  mvn clean javafx:run")
+else:
+    print("Some steps failed - see the [FAIL] lines above.")
+PY

@@ -28,12 +28,14 @@ public class PartnerRevenueView extends VBox implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(770);
+        left.setPrefWidth(770); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(ledgerCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(390);
+        right.setPrefWidth(390); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(payoutInfoCard(), venueSplitCard(), quickActionsCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         getChildren().add(body);
@@ -118,12 +120,16 @@ public class PartnerRevenueView extends VBox implements Runnable {
                 String date = b.getBookingDate() == null || b.getBookingDate().isBlank() ? "—" : b.getBookingDate();
                 String desc = safe(b.getSport()) + " • " + safe(b.getPlayerName())
                         + " • " + safe(b.getTimeSlot());
-                boolean paid = b.getPaymentStatus() == null
-                        || !b.getPaymentStatus().toLowerCase().contains("unpaid");
+                boolean cancelled = b.getStatus() != null && b.getStatus().toUpperCase().contains("CANCEL");
+                boolean paid = !cancelled && (b.getPaymentStatus() == null
+                        || !b.getPaymentStatus().toLowerCase().contains("unpaid"));
+                if (cancelled) {
+                    desc = desc + " \u2022 CANCELLED" + ("REFUND_PENDING".equalsIgnoreCase(b.getPaymentStatus()) ? " (refund pending)" : "");
+                }
                 list.getChildren().add(ledgerRow(date, desc,
-                        (paid ? "+ ₹" : "₹") + b.getAmount(),
-                        paid ? "#3fb950" : "#d29922",
-                        paid ? "CREDITED" : "PAYMENT PENDING"));
+                        (paid ? "+ ₹" : cancelled ? "− ₹" : "₹") + b.getAmount(),
+                        paid ? "#3fb950" : cancelled ? "#f85149" : "#d29922",
+                        paid ? "CREDITED" : cancelled ? "REFUNDED" : "PAYMENT PENDING"));
             }
         }
 

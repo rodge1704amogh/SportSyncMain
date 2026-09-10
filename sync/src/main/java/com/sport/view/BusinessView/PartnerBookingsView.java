@@ -25,18 +25,21 @@ public class PartnerBookingsView extends VBox implements Runnable {
         getChildren().add(hero());
         getChildren().add(statsRow());
 
+        // The pipeline is the main content of this page: it gets the full width so
+        // every column has room (no more one-word-per-line cells). The secondary
+        // cards sit underneath in three equal columns.
+        getChildren().add(pipelineCard());
+
+        // Live queue on this venue's sold-out hours (auto-filled on cancellation).
+        com.sport.model.BusinessModel.BusinessModel biz =
+                com.sport.controller.BusinessController.BusinessController.getBusinessByEmail(AppSession.getEmail());
+        String venueLabel = biz != null && biz.getBusinessName() != null && !biz.getBusinessName().trim().isEmpty()
+                ? biz.getBusinessName() : AppSession.getDisplayName();
+        getChildren().add(com.sport.view.Shared.WaitlistDemandCard.build(venueLabel, "#d29922"));
+
         HBox body = new HBox(22);
         body.setAlignment(Pos.TOP_LEFT);
-
-        VBox left = new VBox(20);
-        left.setPrefWidth(770);
-        left.getChildren().addAll(pipelineCard());
-
-        VBox right = new VBox(20);
-        right.setPrefWidth(390);
-        right.getChildren().addAll(checkinsCard(), venueSplitCard(), quickActionsCard());
-
-        body.getChildren().addAll(left, right);
+        PremiumUI.equalColumns(body, checkinsCard(), venueSplitCard(), quickActionsCard());
         getChildren().add(body);
     }
 
@@ -65,8 +68,8 @@ public class PartnerBookingsView extends VBox implements Runnable {
         HBox badges = new HBox(9);
         badges.getChildren().addAll(
                 PremiumUI.badge("INCOMING BOOKINGS", "#d29922"),
-                PremiumUI.badge("9 AWAITING CONFIRMATION", PremiumUI.GOLD),
-                PremiumUI.badge("128 THIS MONTH", PremiumUI.BLUE)
+                PremiumUI.badge(PartnerStats.upcomingCount() + " UPCOMING", PremiumUI.GOLD),
+                PremiumUI.badge(PartnerStats.cancelledCount() + " CANCELLED", PartnerStats.cancelledCount() > 0 ? PremiumUI.RED : PremiumUI.BLUE)
         );
 
         Label title = PremiumUI.title("Every request, one pipeline", 32);
@@ -94,6 +97,9 @@ public class PartnerBookingsView extends VBox implements Runnable {
         for (BookingModel b : mine) {
             String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
             String status = b.getStatus() == null ? "" : b.getStatus().toUpperCase();
+            if (status.contains("CANCEL")) {
+                continue; // cancelled (refund pending) - neither awaiting nor collected
+            }
             if (pay.contains("UNPAID") || status.contains("PENDING")) {
                 awaiting++;
             } else {
@@ -112,26 +118,22 @@ public class PartnerBookingsView extends VBox implements Runnable {
         return row;
     }
 
+    /** Column widths shared by header + rows: player | venue/slot (grows) | when | status | amount. */
+    private static final double[] PIPE_COLS = {170, 0, 150, 130, 90};
+
     private VBox pipelineCard() {
         VBox card = PremiumUI.card();
 
-        HBox header = PremiumUI.sectionHeader("Booking Pipeline", "Slots →", () -> new PartnerSlotsView().run());
+        HBox header = PremiumUI.sectionHeader("Booking Pipeline", "Slots \u2192", () -> new PartnerSlotsView().run());
 
-        HBox columns = new HBox(10);
-        columns.setAlignment(Pos.CENTER_LEFT);
-        columns.setPadding(new Insets(4, 14, 4, 14));
+        HBox columns = PremiumUI.tableHeader(
+                new String[]{"Player", "Venue \u2022 Sport \u2022 Slot", "Booked", "Status", "Amount"}, PIPE_COLS);
 
-        Label colPlayer = PremiumUI.small("PLAYER / BLOCK");
-        colPlayer.setPrefWidth(200);
-        Label colDetail = PremiumUI.small("VENUE • SLOT");
-        HBox.setHgrow(colDetail, Priority.ALWAYS);
-        colDetail.setMaxWidth(Double.MAX_VALUE);
-        Label colAmount = PremiumUI.small("AMOUNT");
-        columns.getChildren().addAll(colPlayer, colDetail, colAmount);
+        VBox list = new VBox(8);
 
-        VBox list = new VBox(10);
-
-        ArrayList<BookingModel> mine = BookingController.getBookingsForCurrentPartner();
+        // Newest first (bookedAt), so the latest request is always on top.
+        ArrayList<BookingModel> mine = com.sport.util.Recency.newestFirst(
+                BookingController.getBookingsForCurrentPartner(), BookingModel::getBookedAt);
 
         if (mine.isEmpty()) {
             Label empty = PremiumUI.small(
@@ -139,27 +141,8 @@ public class PartnerBookingsView extends VBox implements Runnable {
             empty.setWrapText(true);
             list.getChildren().add(empty);
         } else {
-            // Most recent first
-            mine.sort((a, b) -> {
-                String da = a.getBookedAt() == null ? "" : a.getBookedAt();
-                String db = b.getBookedAt() == null ? "" : b.getBookedAt();
-                return db.compareTo(da);
-            });
-
             for (BookingModel b : mine) {
-                String player = b.getPlayerName() == null ? "Player" : b.getPlayerName();
-                String detail = safe(b.getVenueName()) + " • " + safe(b.getSport())
-                        + " • " + safe(b.getBookingDate()) + ", " + safe(b.getTimeSlot())
-                        + " • " + b.getPlayerCount() + " player(s)";
-                String amount = "\u20b9" + b.getAmount();
-
-                String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
-                String status = pay.contains("UNPAID") ? "PENDING PAYMENT"
-                        : (b.getStatus() == null ? "CONFIRMED" : b.getStatus().toUpperCase());
-                String color = pay.contains("UNPAID") ? "#d29922"
-                        : (status.contains("COMPLETED") ? "#58a6ff" : "#3fb950");
-
-                list.getChildren().add(bookingRow(player, detail, amount, status, color));
+                list.getChildren().add(bookingRow(b));
             }
         }
 
@@ -168,33 +151,48 @@ public class PartnerBookingsView extends VBox implements Runnable {
     }
 
     private String safe(String value) {
-        return value == null || value.trim().isEmpty() ? "—" : value;
+        return value == null || value.trim().isEmpty() ? "\u2014" : value.trim();
     }
 
-    private VBox bookingRow(String player, String detail, String amount, String status, String color) {
-        VBox row = PremiumUI.card();
-        row.setPadding(new Insets(12, 14, 12, 14));
+    /** One booking as a single-line table row (no wrapping, ellipsis + tooltip when narrow). */
+    private HBox bookingRow(BookingModel b) {
+        String player = b.getPlayerName() == null || b.getPlayerName().trim().isEmpty() ? "Player" : b.getPlayerName().trim();
+        String when = safe(b.getBookedAt());
 
-        HBox line = new HBox(10);
-        line.setAlignment(Pos.CENTER_LEFT);
+        String pay = b.getPaymentStatus() == null ? "" : b.getPaymentStatus().toUpperCase();
+        String status = pay.contains("UNPAID") ? "PENDING PAYMENT"
+                : (b.getStatus() == null || b.getStatus().trim().isEmpty() ? "CONFIRMED" : b.getStatus().toUpperCase());
+        String color = pay.contains("UNPAID") ? "#d29922"
+                : (status.contains("COMPLETED") ? "#58a6ff" : (status.contains("CANCEL") ? "#f85149" : "#3fb950"));
 
-        Label p = PremiumUI.title(player, 14);
-        p.setPrefWidth(190);
-        p.setWrapText(true);
+        VBox who = new VBox(2);
+        Label p = PremiumUI.cell(player, 14, PremiumUI.TEXT, true);
+        Label email = PremiumUI.cell(b.getPlayerEmail() == null ? "" : b.getPlayerEmail(), 11, PremiumUI.MUTED, false);
+        who.getChildren().addAll(p, email);
 
-        VBox det = new VBox(3);
-        Label d = PremiumUI.title(detail, 13);
-        d.setWrapText(true);
-        Label s = PremiumUI.small(status);
-        det.getChildren().addAll(d, s);
-        HBox.setHgrow(det, Priority.ALWAYS);
-        det.setMaxWidth(Double.MAX_VALUE);
+        // Two short lines instead of one long one: venue + sport, then date/slot/players.
+        VBox det = new VBox(2);
+        det.setMinWidth(0);
+        det.getChildren().addAll(
+                PremiumUI.cell(safe(b.getVenueName()) + " \u2022 " + safe(b.getSport()), 13, PremiumUI.TEXT, true),
+                PremiumUI.cell(safe(b.getBookingDate()) + ", " + safe(b.getTimeSlot())
+                        + " \u2022 " + b.getPlayerCount() + " player(s)"
+                        + (b.getDurationHours() > 1 ? " \u2022 " + b.getDurationHours() + " h" : ""), 11, PremiumUI.MUTED, false));
+        Label w = PremiumUI.cell(when, 12, PremiumUI.MUTED, false);
+        Label st = PremiumUI.badge(status, color);
+        st.setMaxWidth(Double.MAX_VALUE);
+        VBox stBox = new VBox(4, st);
+        Button cancel = com.sport.view.Shared.WaitlistDemandCard.cancelButton(b, "PARTNER", () -> new PartnerBookingsView().run());
+        if (cancel != null) {
+            stBox.getChildren().add(cancel);
+        }
+        Label amt = PremiumUI.cell("\u20b9" + b.getAmount(), 15, "#3fb950", true);
+        amt.setAlignment(Pos.CENTER_RIGHT);
 
-        Label amt = PremiumUI.title(amount, 16);
-        amt.setStyle("-fx-text-fill: " + PremiumUI.GREEN + "; -fx-font-weight: bold;");
-
-        line.getChildren().addAll(p, det, amt);
-        row.getChildren().add(line);
+        HBox row = PremiumUI.tableRow(new javafx.scene.Node[]{who, det, w, stBox, amt}, PIPE_COLS);
+        row.setPadding(new Insets(10, 14, 10, 14));
+        row.setStyle("-fx-background-color: " + PremiumUI.SURFACE_2 + "; -fx-background-radius: 10px;"
+                + " -fx-border-color: " + PremiumUI.BORDER + "; -fx-border-radius: 10px;");
         return row;
     }
 

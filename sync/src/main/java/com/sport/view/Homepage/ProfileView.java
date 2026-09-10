@@ -8,7 +8,6 @@ import com.sport.view.Shared.AppSession;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -168,6 +167,15 @@ public class ProfileView implements Runnable {
                 summaryRow("Profile status", profileStatus(role)),
                 summaryRow("Location", "Pune, Maharashtra")
         );
+        if (!role.isBlank() && !"ADMIN".equalsIgnoreCase(role)) {
+            // Terms & Conditions accepted at login (per account + version) with a link to re-read the role's terms.
+            sideCard.getChildren().add(summaryRow("Terms & Conditions",
+                    com.sport.controller.TermsController.TermsController.acceptanceLabel(role, displayEmail)));
+            Button readTerms = PremiumUI.ghostButton("Read " + com.sport.controller.TermsController.TermsController.titleFor(role));
+            readTerms.setMaxWidth(Double.MAX_VALUE);
+            readTerms.setOnAction(e -> com.sport.view.Shared.TermsAndConditions.open(role, null));
+            sideCard.getChildren().add(readTerms);
+        }
 
         Button dashboard = PremiumUI.primaryButton(primaryActionLabel(role));
         dashboard.setMaxWidth(Double.MAX_VALUE);
@@ -206,11 +214,12 @@ public class ProfileView implements Runnable {
         content.getChildren().addAll(top, hero, body);
 
         BorderPane root = new BorderPane();
+        com.sport.view.Shared.PageRegistry.showing(() -> new ProfileView().run(), false);
         root.setTop(Navbar.getNavbar());
         root.setCenter(PremiumUI.scroll(content));
         root.setBottom(Footer.getFooter());
 
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private String resolveName(String role, String sessionName) {

@@ -78,6 +78,56 @@ public class CoachController {
         CoachDao.add(coach);
     }
 
+    /**
+     * Applies admin-approved profile edits to the live coach account (matched
+     * by email) in every store it lives in. Blank values keep the current one.
+     * Updates in place rather than re-adding, so the local list never gains a
+     * duplicate; the Firestore document is overwritten under the same ID.
+     * @return true if at least one record was updated.
+     */
+    public static boolean applyApprovedEdits(String email, String sport, String location) {
+        return applyApprovedEdits(email, sport, location, 0, null);
+    }
+
+    /** Full variant: also updates the per-session fee (when > 0) and bio (when non-blank). */
+    public static boolean applyApprovedEdits(String email, String sport, String location, int pricePerSession, String bio) {
+        if (email == null || email.trim().isEmpty()) {
+            return false;
+        }
+        boolean updated = false;
+        for (CoachModel c : getAllCoaches()) {           // merged cloud + local view
+            if (c.getEmail() != null && c.getEmail().equalsIgnoreCase(email.trim())) {
+                applyTo(c, sport, location, pricePerSession, bio);
+                if (CoachFirestoreDao.isAvailable()) {
+                    CoachFirestoreDao.add(c);             // set() = overwrite same doc
+                }
+                updated = true;
+            }
+        }
+        for (CoachModel c : CoachDao.getAll()) {          // local objects may differ from merged copies
+            if (c.getEmail() != null && c.getEmail().equalsIgnoreCase(email.trim())) {
+                applyTo(c, sport, location, pricePerSession, bio);
+                updated = true;
+            }
+        }
+        return updated;
+    }
+
+    private static void applyTo(CoachModel c, String sport, String location, int pricePerSession, String bio) {
+        if (sport != null && !sport.trim().isEmpty()) {
+            c.setSport(sport.trim());
+        }
+        if (location != null && !location.trim().isEmpty()) {
+            c.setLocation(location.trim());
+        }
+        if (pricePerSession > 0) {
+            c.setPricePerSession(pricePerSession);
+        }
+        if (bio != null && !bio.trim().isEmpty()) {
+            c.setBio(bio.trim());
+        }
+    }
+
     public static boolean login(String email, String password) {
         return authenticate(email, password) != null;
     }

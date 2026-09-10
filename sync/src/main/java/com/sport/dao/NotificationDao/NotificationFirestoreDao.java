@@ -71,6 +71,53 @@ public class NotificationFirestoreDao {
         }
     }
 
+    /**
+     * Per-user read flag: personal notifications flip "read", broadcasts add the
+     * e-mail to "readBy" so other recipients still see them as unread.
+     */
+    public static void markReadFor(String id, String email, boolean personal) {
+        if (id == null || id.trim().isEmpty()) {
+            return;
+        }
+        if (personal || email == null || email.trim().isEmpty()) {
+            markRead(id);
+            return;
+        }
+        try {
+            Firestore db = FirebaseService.getFirestore();
+            if (db == null) {
+                return;
+            }
+            db.collection(COLLECTION).document(id.trim())
+                    .update("readBy", com.google.cloud.firestore.FieldValue.arrayUnion(email.trim().toLowerCase())).get();
+        } catch (Exception e) {
+            System.out.println("Firestore mark-read-for notification failed: " + e.getMessage());
+        }
+    }
+
+    /** Per-user dismiss (hide) flag; mirrors {@link #markReadFor}. */
+    public static void dismissFor(String id, String email, boolean personal) {
+        if (id == null || id.trim().isEmpty()) {
+            return;
+        }
+        try {
+            Firestore db = FirebaseService.getFirestore();
+            if (db == null) {
+                return;
+            }
+            if (personal || email == null || email.trim().isEmpty()) {
+                db.collection(COLLECTION).document(id.trim()).update("dismissed", true, "read", true).get();
+            } else {
+                String who = email.trim().toLowerCase();
+                db.collection(COLLECTION).document(id.trim()).update(
+                        "dismissedBy", com.google.cloud.firestore.FieldValue.arrayUnion(who),
+                        "readBy", com.google.cloud.firestore.FieldValue.arrayUnion(who)).get();
+            }
+        } catch (Exception e) {
+            System.out.println("Firestore dismiss notification failed: " + e.getMessage());
+        }
+    }
+
     /** Flip the read flag of one notification document. */
     public static void markRead(String id) {
         if (id == null || id.trim().isEmpty()) {

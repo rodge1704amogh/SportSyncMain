@@ -23,12 +23,12 @@ public class AiApiClient {
     }
 
     public static boolean isConfigured() {
-        String key = System.getenv("SPORTSYNC_AI_KEY");
+        String key = com.sport.util.AppConfig.get("SPORTSYNC_AI_KEY");
         return key != null && key.trim().length() > 20;
     }
 
     public static String ask(String prompt) {
-        String key = System.getenv("SPORTSYNC_AI_KEY");
+        String key = com.sport.util.AppConfig.get("SPORTSYNC_AI_KEY");
         if (key == null || key.trim().isEmpty()) {
             return null;
         }

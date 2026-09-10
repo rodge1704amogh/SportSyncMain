@@ -16,6 +16,14 @@ public class TournamentModel {
     private String organizerRole;
     private String status;
     private String createdAt;
+    /** Last day teams may register ("dd MMM yyyy"); null/blank = the day before the tournament. */
+    private String registrationDeadline;
+    /** Optional last day of a multi-day tournament ("dd MMM yyyy"); null/blank = same as date. */
+    private String endDate;
+    /** Set once the lifecycle engine has posted the "entries closed" notices for this tournament. */
+    private boolean closeAnnounced;
+    /** Set once the lifecycle engine has posted the "tournament completed" notices for this tournament. */
+    private boolean completionAnnounced;
 
     public TournamentModel() {
     }
@@ -71,4 +79,12 @@ public class TournamentModel {
     public void setStatus(String status) { this.status = status; }
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+    public String getRegistrationDeadline() { return registrationDeadline; }
+    public void setRegistrationDeadline(String registrationDeadline) { this.registrationDeadline = registrationDeadline; }
+    public String getEndDate() { return endDate; }
+    public void setEndDate(String endDate) { this.endDate = endDate; }
+    public boolean isCloseAnnounced() { return closeAnnounced; }
+    public void setCloseAnnounced(boolean closeAnnounced) { this.closeAnnounced = closeAnnounced; }
+    public boolean isCompletionAnnounced() { return completionAnnounced; }
+    public void setCompletionAnnounced(boolean completionAnnounced) { this.completionAnnounced = completionAnnounced; }
 }

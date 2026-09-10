@@ -14,11 +14,11 @@ import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.ConsoleNotificationsView;
 import com.sport.view.Shared.HelpSupportView;
 import com.sport.view.Shared.TournamentOrganizerView;
+import com.sport.view.Shared.LiveRefresh;
 import com.sport.view.Shared.PremiumUI;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -43,11 +43,14 @@ public class CoachMainLayout implements Runnable {
     private Button btnAvailability;
     private Button btnEarnings;
     private Button btnKyc;
+    private Button btnMyKyc;
     private Button btnProfile;
     private Button btnHelp;
     private Button btnTournaments;
     private Button btnNotifications;
     private Button topBell;
+    private LiveRefresh liveRefresh;
+    private String currentPage = "DASHBOARD";
 
     public CoachMainLayout() {
         this("DASHBOARD");
@@ -69,7 +72,7 @@ public class CoachMainLayout implements Runnable {
         if (!AuthGuard.requireCoachAccess()) {
             return;
         }
-        Homepage.mystage.setScene(new Scene(root, 1280, 800));
+        Homepage.show(root);
     }
 
     private HBox buildTopBar() {
@@ -86,9 +89,12 @@ public class CoachMainLayout implements Runnable {
         sectionTitle.setStyle("-fx-text-fill: #e6edf3;");
 
         topBell = bellButton();
+        liveRefresh = new LiveRefresh(this::rerenderCurrentPage);
+        HBox.setMargin(liveRefresh.getNode(), new Insets(0, 0, 0, 18));
 
         bar.getChildren().addAll(
                 sectionTitle,
+                liveRefresh.getNode(),
                 PremiumUI.spacer(),
                 topBell,
                 PremiumUI.badge("COACH • " + AppSession.getDisplayName().toUpperCase(), COACH_ACCENT),
@@ -99,9 +105,22 @@ public class CoachMainLayout implements Runnable {
 
     /** Bell with an unread count; opens the console notification center. */
     private Button bellButton() {
-        int unread = NotificationDao.unreadCount("COACH", AppSession.getEmail());
-        Button bell = new Button(unread > 0 ? "🔔 " + unread : "🔔");
+        Button bell = new Button();
         bell.setMnemonicParsing(false);
+        styleBell(bell, NotificationDao.unreadCount("COACH", AppSession.getEmail()));
+        bell.setOnAction(e -> select("NOTIFICATIONS"));
+        return bell;
+    }
+
+    /** Re-reads the unread count (called by Refresh / Live re-renders). */
+    private void refreshBell() {
+        if (topBell != null) {
+            styleBell(topBell, NotificationDao.unreadCount("COACH", AppSession.getEmail()));
+        }
+    }
+
+    private static void styleBell(Button bell, int unread) {
+        bell.setText(unread > 0 ? "🔔 " + unread : "🔔");
         bell.setStyle(
                 "-fx-background-color: " + (unread > 0 ? "#3b2f1a" : "#21262d") + ";" +
                 "-fx-text-fill: " + (unread > 0 ? "#f39c12" : "#c9d1d9") + ";" +
@@ -113,8 +132,6 @@ public class CoachMainLayout implements Runnable {
                 "-fx-background-radius: 10px;" +
                 "-fx-border-radius: 10px;" +
                 "-fx-cursor: hand;");
-        bell.setOnAction(e -> showPage(new ConsoleNotificationsView("COACH"), btnNotifications, "Notifications"));
-        return bell;
     }
 
     private ScrollPane buildSidebar() {
@@ -135,16 +152,17 @@ public class CoachMainLayout implements Runnable {
         Label tagline = PremiumUI.small("SportSync workspace");
         VBox.setMargin(tagline, new Insets(0, 0, 14, 8));
 
-        btnDashboard = navButton("🎮", "Dashboard", () -> showPage(overviewPage(), btnDashboard, "Dashboard"));
-        btnSessions = navButton("📅", "Session Center", () -> showPage(new CoachSessionsView(), btnSessions, "Session Center"));
-        btnStudents = navButton("🧑‍🎓", "Student Progress", () -> showPage(new CoachStudentsView(), btnStudents, "Student Progress"));
-        btnAvailability = navButton("🕒", "Availability", () -> showPage(new CoachAvailabilityView(), btnAvailability, "Availability"));
-        btnEarnings = navButton("💼", "Earnings & Payouts", () -> showPage(new CoachEarningsView(), btnEarnings, "Earnings & Payouts"));
+        btnDashboard = navButton("🎮", "Dashboard", () -> select("DASHBOARD"));
+        btnSessions = navButton("📅", "Session Center", () -> select("SESSIONS"));
+        btnStudents = navButton("🧑‍🎓", "Student Progress", () -> select("STUDENTS"));
+        btnAvailability = navButton("🕒", "Availability", () -> select("AVAILABILITY"));
+        btnEarnings = navButton("💼", "Earnings & Payouts", () -> select("EARNINGS"));
         btnKyc = navButton("📝", "KYC Verification", () -> new CoachKYCFormView().run());
+        btnMyKyc = navButton("🗂", "My KYC Form", () -> select("MYKYC"));
         btnProfile = navButton("👤", "My Profile", () -> new com.sport.view.Homepage.ProfileView().run());
-        btnHelp = navButton("🎧", "Help & Support", () -> showPage(new HelpSupportView("COACH"), btnHelp, "Help & Support"));
-        btnTournaments = navButton("🏆", "Organize Tournament", () -> showPage(new TournamentOrganizerView("COACH"), btnTournaments, "Organize Tournament"));
-        btnNotifications = navButton("🔔", "Notifications", () -> showPage(new ConsoleNotificationsView("COACH"), btnNotifications, "Notifications"));
+        btnHelp = navButton("🎧", "Help & Support", () -> select("HELP"));
+        btnTournaments = navButton("🏆", "Organize Tournament", () -> select("TOURNAMENTS"));
+        btnNotifications = navButton("🔔", "Notifications", () -> select("NOTIFICATIONS"));
 
         Region gap = new Region();
         VBox.setVgrow(gap, Priority.ALWAYS);
@@ -177,7 +195,7 @@ public class CoachMainLayout implements Runnable {
 
         sidebar.getChildren().addAll(
                 brand, tagline,
-                btnDashboard, btnSessions, btnStudents, btnAvailability, btnEarnings, btnKyc, btnProfile, btnHelp, btnTournaments, btnNotifications,
+                btnDashboard, btnSessions, btnStudents, btnAvailability, btnEarnings, btnKyc, btnMyKyc, btnProfile, btnHelp, btnTournaments, btnNotifications,
                 gap, sessionCard, back, logoutSide
         );
 
@@ -212,6 +230,9 @@ public class CoachMainLayout implements Runnable {
                 "-fx-cursor: hand;"
         );
         button.setOnAction(e -> {
+            if (liveRefresh != null) {
+                liveRefresh.stop();
+            }
             AppSession.logout();
             new HomeView().run();
         });
@@ -245,13 +266,22 @@ public class CoachMainLayout implements Runnable {
         return button;
     }
 
+    /** Re-runs the current page's factory so it is rebuilt from fresh data (Refresh / Live). */
+    private void rerenderCurrentPage() {
+        refreshBell();
+        select(currentPage);
+    }
+
     private void select(String page) {
+        currentPage = (page == null || page.trim().isEmpty()) ? "DASHBOARD" : page.trim().toUpperCase();
         if ("NOTIFICATIONS".equals(page)) {
-            showPage(new ConsoleNotificationsView("COACH"), btnNotifications, "Notifications");
+            showPage(new ConsoleNotificationsView("COACH", this::refreshBell), btnNotifications, "Notifications");
         } else if ("TOURNAMENTS".equals(page)) {
             showPage(new TournamentOrganizerView("COACH"), btnTournaments, "Organize Tournament");
         } else if ("HELP".equals(page)) {
             showPage(new HelpSupportView("COACH"), btnHelp, "Help & Support");
+        } else if ("MYKYC".equals(page) || "KYC".equals(page)) {
+            showPage(new CoachProfileView(), btnMyKyc, "My KYC Form");
         } else if ("SESSIONS".equals(page)) {
             showPage(new CoachSessionsView(), btnSessions, "Session Center");
         } else if ("STUDENTS".equals(page)) {
@@ -266,6 +296,13 @@ public class CoachMainLayout implements Runnable {
     }
 
     private void showPage(Node page, Button active, String title) {
+        // Same page being rebuilt (Refresh / Live)? Keep the reader's scroll position.
+        double keepV = -1;
+        if (title != null && title.equals(sectionTitle.getText())
+                && !pageHolder.getChildren().isEmpty()
+                && pageHolder.getChildren().get(0) instanceof ScrollPane) {
+            keepV = ((ScrollPane) pageHolder.getChildren().get(0)).getVvalue();
+        }
         sectionTitle.setText(title);
 
         ScrollPane scroll = PremiumUI.scroll(page);
@@ -273,6 +310,12 @@ public class CoachMainLayout implements Runnable {
 
         pageHolder.getChildren().setAll(scroll);
         markActive(active);
+
+        if (keepV > 0) {
+            final double v = keepV;
+            scroll.setVvalue(v);
+            javafx.application.Platform.runLater(() -> scroll.setVvalue(v));
+        }
     }
 
     private void markActive(Button active) {
@@ -317,12 +360,14 @@ public class CoachMainLayout implements Runnable {
         body.setAlignment(Pos.TOP_LEFT);
 
         VBox left = new VBox(20);
-        left.setPrefWidth(760);
+        left.setPrefWidth(760); // overridden by PremiumUI.twoColumn below
         left.getChildren().addAll(todayCard(), leadersCard());
 
         VBox right = new VBox(20);
-        right.setPrefWidth(380);
+        right.setPrefWidth(380); // overridden by PremiumUI.twoColumn below
         right.getChildren().addAll(nextSessionCard(), kycCard(), focusCard());
+
+        PremiumUI.twoColumn(body, left, right);
 
         body.getChildren().addAll(left, right);
         content.getChildren().add(body);
@@ -357,6 +402,9 @@ public class CoachMainLayout implements Runnable {
         long earned = 0;
         int paid = 0;
         for (BookingModel b : sessions) {
+            if (b.getStatus() != null && b.getStatus().toUpperCase().contains("CANCEL")) {
+                continue; // cancelled sessions: no athletes, hours or earnings
+            }
             athletes += Math.max(1, b.getPlayerCount());
             hours += Math.max(1, b.getDurationHours());
             earned += b.getAmount();

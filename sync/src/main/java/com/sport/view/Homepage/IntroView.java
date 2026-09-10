@@ -92,7 +92,8 @@ public class IntroView implements Runnable {
         });
         startBtn.setOnAction(e -> new HomeView().run());
 
-        Scene scene = new Scene(root, 1280, 800);
+        Homepage.show(root);
+        Scene scene = Homepage.mystage.getScene();
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.RIGHT || e.getCode() == KeyCode.ENTER) {
                 if (index < 4) {
@@ -107,7 +108,6 @@ public class IntroView implements Runnable {
             }
         });
 
-        Homepage.mystage.setScene(scene);
         render();
     }
 

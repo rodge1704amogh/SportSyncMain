@@ -32,6 +32,7 @@ public class SupportController {
         }
 
         SupportDao.add(ticket);
+        com.sport.controller.NotificationController.Notify.ticketCreated(ticket);
         return ticket;
     }
 
@@ -70,6 +71,12 @@ public class SupportController {
         }
 
         SupportDao.markResolved(ticketId.trim());
+        for (SupportModel t : getAllTickets()) {
+            if (t != null && ticketId.trim().equalsIgnoreCase(t.getTicketId())) {
+                com.sport.controller.NotificationController.Notify.ticketResolved(t);
+                break;
+            }
+        }
         return true;
     }
 

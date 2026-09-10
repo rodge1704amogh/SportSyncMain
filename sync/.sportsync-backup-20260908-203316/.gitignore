@@ -1,0 +1,8 @@
+target/
+.DS_Store
+.idea/
+.vscode/
+firebase-service-account*.json
+*.firebase-key.json
+sportsync.env
+.env
