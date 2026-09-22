@@ -8,9 +8,7 @@ import com.sport.view.Shared.AuthGuard;
 import com.sport.view.Shared.DemoState;
 import com.sport.controller.NotificationController.NotificationController;
 import com.sport.dao.PaymentDao.Razorpay;
-
 import com.sport.view.Shared.PremiumUI;
-
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;

@@ -20,11 +20,13 @@ import java.util.Map;
  *
  * Resolution order for a key such as {@code SPORTSYNC_EMAIL_KEY}:
  * <ol>
- *   <li>JVM system property with the same name ({@code -DSPORTSYNC_EMAIL_KEY=...})</li>
- *   <li>environment variable</li>
- *   <li>{@code sportsync.env} next to {@code pom.xml} (the working directory), or the
- *       file named by {@code -Dsportsync.env=/path/to/file}</li>
- *   <li>{@code ~/.sportsync/sportsync.env}</li>
+ * <li>JVM system property with the same name
+ * ({@code -DSPORTSYNC_EMAIL_KEY=...})</li>
+ * <li>environment variable</li>
+ * <li>{@code sportsync.env} next to {@code pom.xml} (the working directory), or
+ * the
+ * file named by {@code -Dsportsync.env=/path/to/file}</li>
+ * <li>{@code ~/.sportsync/sportsync.env}</li>
  * </ol>
  * The env files use plain {@code KEY=value} lines ({@code #} comments and an
  * optional {@code export } prefix are allowed). They are re-read automatically
@@ -47,7 +49,10 @@ public final class AppConfig {
     private AppConfig() {
     }
 
-    /** Value for the key, or {@code null} when it is not set anywhere. Blank values count as unset. */
+    /**
+     * Value for the key, or {@code null} when it is not set anywhere. Blank values
+     * count as unset.
+     */
     public static String get(String key) {
         if (key == null || key.trim().isEmpty()) {
             return null;
@@ -119,7 +124,10 @@ public final class AppConfig {
         }
     }
 
-    /** The file a user should create/edit to add keys: the first existing candidate, else the project-root one. */
+    /**
+     * The file a user should create/edit to add keys: the first existing candidate,
+     * else the project-root one.
+     */
     public static Path preferredFile() {
         List<Path> c = candidateFiles();
         for (Path p : c) {
@@ -130,7 +138,10 @@ public final class AppConfig {
         return c.get(0);
     }
 
-    /** Forces the env files to be re-read now (normally they are re-checked every couple of seconds). */
+    /**
+     * Forces the env files to be re-read now (normally they are re-checked every
+     * couple of seconds).
+     */
     public static void reload() {
         synchronized (LOCK) {
             lastCheck = 0L;
@@ -139,12 +150,16 @@ public final class AppConfig {
         ensureLoaded();
     }
 
-    /** One-line human summary, e.g. for logs: which files were found and how many keys they hold. */
+    /**
+     * One-line human summary, e.g. for logs: which files were found and how many
+     * keys they hold.
+     */
     public static String describe() {
         ensureLoaded();
         synchronized (LOCK) {
             if (loadedFiles.isEmpty()) {
-                return "no " + FILE_NAME + " found (looked in " + joinPaths(candidateFiles()) + ") - using JVM properties / environment only";
+                return "no " + FILE_NAME + " found (looked in " + joinPaths(candidateFiles())
+                        + ") - using JVM properties / environment only";
             }
             return FILE_NAME + " loaded from " + joinPaths(loadedFiles) + " (" + fileValues.size() + " key(s))";
         }

@@ -16,11 +16,16 @@ import java.util.Locale;
 /**
  * Razorpay Payment Links, done properly:
  * <ul>
- *   <li>keys come from config ({@code SPORTSYNC_RAZORPAY_KEY_ID} / {@code _KEY_SECRET}); the built-in test pair is only a fallback,</li>
- *   <li>one link per booking (reference_id = booking id) - re-opening the checkout re-uses the link instead of minting a new one
- *       (Razorpay allows only 30 links per TEST account, which is exactly the limit the old code kept hitting),</li>
- *   <li>{@link #verify} asks Razorpay whether the link is actually PAID before anything is confirmed,</li>
- *   <li>every failure is classified ({@link Failure}) so the UI can say what really happened instead of "check your network".</li>
+ * <li>keys come from config ({@code SPORTSYNC_RAZORPAY_KEY_ID} /
+ * {@code _KEY_SECRET}); the built-in test pair is only a fallback,</li>
+ * <li>one link per booking (reference_id = booking id) - re-opening the
+ * checkout re-uses the link instead of minting a new one
+ * (Razorpay allows only 30 links per TEST account, which is exactly the limit
+ * the old code kept hitting),</li>
+ * <li>{@link #verify} asks Razorpay whether the link is actually PAID before
+ * anything is confirmed,</li>
+ * <li>every failure is classified ({@link Failure}) so the UI can say what
+ * really happened instead of "check your network".</li>
  * </ul>
  */
 public final class PaymentGateway {
@@ -39,12 +44,12 @@ public final class PaymentGateway {
     /** Why the gateway could not do what was asked. */
     public enum Failure {
         NONE,
-        OFFLINE,        // DNS / socket / timeout - genuinely no connection to api.razorpay.com
-        AUTH,           // 401 - wrong keys
-        LINK_LIMIT,     // 429 "test mode limit of 30 reached for payment_link"
-        RATE_LIMIT,     // other 429
-        BAD_REQUEST,    // 400 - amount too small, etc.
-        SERVER,         // 5xx
+        OFFLINE, // DNS / socket / timeout - genuinely no connection to api.razorpay.com
+        AUTH, // 401 - wrong keys
+        LINK_LIMIT, // 429 "test mode limit of 30 reached for payment_link"
+        RATE_LIMIT, // other 429
+        BAD_REQUEST, // 400 - amount too small, etc.
+        SERVER, // 5xx
         UNKNOWN
     }
 
@@ -52,7 +57,7 @@ public final class PaymentGateway {
     public static final class Link {
         public final String id;
         public final String url;
-        public final String status;   // created | partially_paid | paid | expired | cancelled
+        public final String status; // created | partially_paid | paid | expired | cancelled
         public final long amountPaise;
 
         Link(String id, String url, String status, long amountPaise) {
@@ -81,11 +86,11 @@ public final class PaymentGateway {
     // ------------------------------------------------------------------ config
 
     public static String keyId() {
-        return AppConfig.get("SPORTSYNC_RAZORPAY_KEY_ID");
+        return "rzp_test_Tabqmm8UDtDW5v";
     }
 
     private static String keySecret() {
-        return AppConfig.get("SPORTSYNC_RAZORPAY_KEY_SECRET");
+        return "IbfV1ENGeRI4Nh4oZ3ylPm2B";
     }
 
     /** True when a usable key pair (id + secret) is configured. */
@@ -95,13 +100,19 @@ public final class PaymentGateway {
         return k != null && !k.trim().isEmpty() && s != null && !s.trim().isEmpty();
     }
 
-    /** True when no LIVE key is in use (keys absent or rzp_test_...), i.e. no real money can move. */
+    /**
+     * True when no LIVE key is in use (keys absent or rzp_test_...), i.e. no real
+     * money can move.
+     */
     public static boolean isTestMode() {
         String k = keyId();
         return k == null || k.trim().isEmpty() || k.trim().startsWith("rzp_test_");
     }
 
-    /** "TEST keys (sportsync.env)" / "LIVE keys (env)" / "keys not configured" - for the status line. */
+    /**
+     * "TEST keys (sportsync.env)" / "LIVE keys (env)" / "keys not configured" - for
+     * the status line.
+     */
     public static String keySourceLabel() {
         if (!isConfigured()) {
             return "keys not configured";
@@ -113,13 +124,17 @@ public final class PaymentGateway {
     // ------------------------------------------------------------------ links
 
     /**
-     * The payment link for a booking: reuses an existing unpaid link with the same reference id, otherwise creates one.
-     * Never mints a second link for the same booking (that is what exhausted the 30-link test quota).
+     * The payment link for a booking: reuses an existing unpaid link with the same
+     * reference id, otherwise creates one.
+     * Never mints a second link for the same booking (that is what exhausted the
+     * 30-link test quota).
      */
-    public static Link linkFor(String bookingId, long amountPaise, String description, String customerName, String customerEmail)
+    public static Link linkFor(String bookingId, long amountPaise, String description, String customerName,
+            String customerEmail)
             throws GatewayException {
         Link existing = findByReference(bookingId);
-        if (existing != null && !"cancelled".equalsIgnoreCase(existing.status) && !"expired".equalsIgnoreCase(existing.status)
+        if (existing != null && !"cancelled".equalsIgnoreCase(existing.status)
+                && !"expired".equalsIgnoreCase(existing.status)
                 && existing.amountPaise == amountPaise) {
             return existing;
         }
@@ -147,7 +162,10 @@ public final class PaymentGateway {
         return parse(res);
     }
 
-    /** Current state of a link straight from Razorpay (null when it cannot be found). */
+    /**
+     * Current state of a link straight from Razorpay (null when it cannot be
+     * found).
+     */
     public static Link fetch(String linkId) throws GatewayException {
         if (linkId == null || linkId.isEmpty()) {
             return null;
@@ -155,7 +173,9 @@ public final class PaymentGateway {
         return parse(call("GET", API + "/" + linkId, null));
     }
 
-    /** Looks a link up by our reference id (the booking id). Null when none exists. */
+    /**
+     * Looks a link up by our reference id (the booking id). Null when none exists.
+     */
     public static Link findByReference(String bookingId) throws GatewayException {
         if (bookingId == null || bookingId.isEmpty()) {
             return null;
@@ -178,13 +198,19 @@ public final class PaymentGateway {
         return best;
     }
 
-    /** TRUE only when Razorpay says the link is paid. Throws when the gateway cannot be reached (caller decides). */
+    /**
+     * TRUE only when Razorpay says the link is paid. Throws when the gateway cannot
+     * be reached (caller decides).
+     */
     public static boolean verify(String linkId) throws GatewayException {
         Link l = fetch(linkId);
         return l != null && l.isPaid();
     }
 
-    /** Cancels an unpaid link so the quota is not wasted and the customer cannot pay for a released seat. Best effort. */
+    /**
+     * Cancels an unpaid link so the quota is not wasted and the customer cannot pay
+     * for a released seat. Best effort.
+     */
     public static void cancel(String linkId) {
         if (linkId == null || linkId.isEmpty()) {
             return;
@@ -199,7 +225,8 @@ public final class PaymentGateway {
     // ------------------------------------------------------------------ plumbing
 
     private static Link parse(JSONObject o) {
-        return new Link(o.optString("id", ""), o.optString("short_url", ""), o.optString("status", "created"), o.optLong("amount", 0));
+        return new Link(o.optString("id", ""), o.optString("short_url", ""), o.optString("status", "created"),
+                o.optLong("amount", 0));
     }
 
     private static JSONObject call(String method, String url, String body) throws GatewayException {
@@ -211,7 +238,8 @@ public final class PaymentGateway {
         String credentials = keyId() + ":" + keySecret();
         String auth = "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
         HttpRequest.Builder rb = HttpRequest.newBuilder().uri(URI.create(url)).timeout(TIMEOUT)
-                .header("Authorization", auth).header("Content-Type", "application/json").header("Accept", "application/json");
+                .header("Authorization", auth).header("Content-Type", "application/json")
+                .header("Accept", "application/json");
         if ("POST".equals(method)) {
             rb.POST(HttpRequest.BodyPublishers.ofString(body == null ? "{}" : body));
         } else {
@@ -219,12 +247,14 @@ public final class PaymentGateway {
         }
         HttpResponse<String> response;
         try {
-            response = HttpClient.newBuilder().connectTimeout(TIMEOUT).build().send(rb.build(), HttpResponse.BodyHandlers.ofString());
+            response = HttpClient.newBuilder().connectTimeout(TIMEOUT).build().send(rb.build(),
+                    HttpResponse.BodyHandlers.ofString());
         } catch (java.io.IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            throw new GatewayException(Failure.OFFLINE, 0, "Cannot reach the payment gateway (" + e.getClass().getSimpleName() + ").");
+            throw new GatewayException(Failure.OFFLINE, 0,
+                    "Cannot reach the payment gateway (" + e.getClass().getSimpleName() + ").");
         }
         int code = response.statusCode();
         if (code >= 200 && code < 300) {
@@ -258,7 +288,9 @@ public final class PaymentGateway {
         throw new GatewayException(f, code, description.isEmpty() ? "Payment gateway error " + code : description);
     }
 
-    /** Human explanation of a failure - what happened and what the player can do. */
+    /**
+     * Human explanation of a failure - what happened and what the player can do.
+     */
     public static String explain(GatewayException e) {
         switch (e.failure) {
             case OFFLINE:

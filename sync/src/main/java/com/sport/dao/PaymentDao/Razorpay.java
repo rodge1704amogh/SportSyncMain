@@ -15,12 +15,16 @@ import java.awt.Desktop;
 import java.net.URI;
 
 /**
- * Secure payment page. The gateway calls live in {@link PaymentGateway}; this class owns the JavaFX page and the
+ * Secure payment page. The gateway calls live in {@link PaymentGateway}; this
+ * class owns the JavaFX page and the
  * pay-first / confirm-after flow (see the comment on {@link #getView()}).
  */
 public class Razorpay {
 
-    /** Active key id (config first, built-in TEST key as fallback) - see {@link PaymentGateway}. */
+    /**
+     * Active key id (config first, built-in TEST key as fallback) - see
+     * {@link PaymentGateway}.
+     */
     private static final String KEY_ID = PaymentGateway.keyId();
 
     private double bookingAmount;
@@ -37,7 +41,7 @@ public class Razorpay {
     }
 
     public Razorpay(double amount, String venueName, String sport, String bookingDate, String timeSlot,
-                    int durationHours, int playerCount, String existingBookingId) {
+            int durationHours, int playerCount, String existingBookingId) {
         this.bookingAmount = amount;
         this.venueName = venueName;
         this.sport = sport;
@@ -54,19 +58,23 @@ public class Razorpay {
      * ============================================================
      *
      * 1. The hour is reserved as a PENDING / UNPAID hold (nothing confirmed yet).
-     * 2. "Proceed to Secure Payment" fetches ONE hosted payment link for this booking
-     *    (reused on every retry - no new link per click) and opens it in the browser.
+     * 2. "Proceed to Secure Payment" fetches ONE hosted payment link for this
+     * booking
+     * (reused on every retry - no new link per click) and opens it in the browser.
      * 3. "I've paid - verify & confirm" asks the gateway whether the link is PAID.
-     *    Only then does the booking become CONFIRMED / PAID and the pass is shown.
+     * Only then does the booking become CONFIRMED / PAID and the pass is shown.
      * 4. "Back" / a failed or abandoned payment releases the hold and returns the
-     *    player to My Bookings - the hour goes back on sale.
+     * player to My Bookings - the hour goes back on sale.
      */
-    private String holdBookingId;      // the PENDING booking this page is paying for
-    private String linkId;             // gateway link (plink_...) once created
+    private String holdBookingId; // the PENDING booking this page is paying for
+    private String linkId; // gateway link (plink_...) once created
     private String linkUrl;
     private volatile boolean busy;
 
-    /** True when this page pays a tournament entry fee (the registration hold owns the seat). */
+    /**
+     * True when this page pays a tournament entry fee (the registration hold owns
+     * the seat).
+     */
     private boolean isTournamentEntry() {
         return venueName != null && venueName.startsWith("Tournament - ");
     }
@@ -87,11 +95,12 @@ public class Razorpay {
             BookingModel hold = BookingController.startCheckout(AppSession.getDisplayName(), AppSession.getEmail(),
                     venueName, sport, bookingDate, timeSlot, durationHours, playerCount, (int) bookingAmount);
             if (hold == null) {
-                boolean held = com.sport.controller.WaitlistController.WaitlistController.isSlotHeld(venueName, bookingDate, timeSlot);
+                boolean held = com.sport.controller.WaitlistController.WaitlistController.isSlotHeld(venueName,
+                        bookingDate, timeSlot);
                 boolean passed = BookingController.slotHasPassed(bookingDate, timeSlot);
                 reserveError = passed ? "This hour has already started - pick a later slot."
                         : held ? "This hour is on hold for a waitlisted player. Join the waitlist and we'll book it for you if it opens up."
-                        : "This hour was just booked by someone else. Nothing was charged - join the waitlist or pick another slot.";
+                                : "This hour was just booked by someone else. Nothing was charged - join the waitlist or pick another slot.";
             } else {
                 holdBookingId = hold.getBookingId();
                 linkId = hold.getPaymentLinkId();
@@ -109,9 +118,9 @@ public class Razorpay {
         titleLabel.setStyle("-fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
         Label subtitle = new Label(isTournamentEntry()
                 ? "Pay the entry fee on the secure page that opens in your browser, then come back and tap \"I've paid\" - "
-                + "your team is confirmed only after the payment is verified."
+                        + "your team is confirmed only after the payment is verified."
                 : "Your hour is reserved while you pay. Complete the payment on the secure page that opens in your browser, "
-                + "then come back and tap \"I've paid\" - the booking is confirmed only after the payment is verified.");
+                        + "then come back and tap \"I've paid\" - the booking is confirmed only after the payment is verified.");
         subtitle.setWrapText(true);
         subtitle.setStyle("-fx-font-size: 13px; -fx-text-fill: " + MUTED + ";");
 
@@ -134,13 +143,15 @@ public class Razorpay {
                     + (durationHours > 1 ? "  (" + durationHours + " hours)" : ""), TEXT, MUTED));
         }
         if (playerCount > 0) {
-            summary.getChildren().add(summaryRow(isTournamentEntry() ? "Squad" : "Players", String.valueOf(playerCount), TEXT, MUTED));
+            summary.getChildren().add(
+                    summaryRow(isTournamentEntry() ? "Squad" : "Players", String.valueOf(playerCount), TEXT, MUTED));
         }
         if (holdBookingId != null) {
             summary.getChildren().add(summaryRow("Booking ID", holdBookingId, TEXT, MUTED));
         }
         String who = AppSession.getDisplayName() == null || AppSession.getDisplayName().isBlank()
-                ? "Guest" : AppSession.getDisplayName() + "  \u2022  " + AppSession.getEmail();
+                ? "Guest"
+                : AppSession.getDisplayName() + "  \u2022  " + AppSession.getEmail();
         Label payer = new Label(who);
         payer.setStyle("-fx-font-size: 12px; -fx-text-fill: " + MUTED + ";");
         summary.getChildren().add(payer);
@@ -181,11 +192,13 @@ public class Razorpay {
                 + " -fx-background-radius: 10px; -fx-border-radius: 10px; -fx-cursor: hand;");
         verifyButton.setDisable(linkId == null || linkId.isEmpty()); // nothing to verify until a link exists
 
-        Button backButton = new Button(isTournamentEntry() ? "\u2190 Back to Tournaments (pay later)" : "\u2190 Cancel & back to My Bookings");
+        Button backButton = new Button(
+                isTournamentEntry() ? "\u2190 Back to Tournaments (pay later)" : "\u2190 Cancel & back to My Bookings");
         backButton.setId("pay-back");
         backButton.setMaxWidth(Double.MAX_VALUE);
         backButton.setMnemonicParsing(false);
-        backButton.setStyle("-fx-background-color: transparent; -fx-text-fill: " + MUTED + "; -fx-border-color: " + BORDER + ";"
+        backButton.setStyle("-fx-background-color: transparent; -fx-text-fill: " + MUTED + "; -fx-border-color: "
+                + BORDER + ";"
                 + " -fx-font-size: 12px; -fx-padding: 8 20; -fx-background-radius: 10px; -fx-border-radius: 10px; -fx-cursor: hand;");
 
         Label hint = new Label(isTournamentEntry()
@@ -220,9 +233,11 @@ public class Razorpay {
                 return;
             }
             BookingModel current = BookingController.getBookingById(holdBookingId);
-            if (current == null || (current.getStatus() != null && current.getStatus().toUpperCase().contains("CANCEL"))) {
+            if (current == null
+                    || (current.getStatus() != null && current.getStatus().toUpperCase().contains("CANCEL"))) {
                 status.setStyle("-fx-font-size: 12px; -fx-text-fill: #f85149;");
-                status.setText("This reservation has expired - nothing was charged. Go back and book the hour again if it is still free.");
+                status.setText(
+                        "This reservation has expired - nothing was charged. Go back and book the hour again if it is still free.");
                 payButton.setDisable(true);
                 verifyButton.setDisable(true);
                 return;
@@ -235,15 +250,18 @@ public class Razorpay {
             payButton.setDisable(true);
             payButton.setText("Opening secure payment...");
             status.setStyle("-fx-font-size: 12px; -fx-text-fill: " + MUTED + ";");
-            status.setText(linkId == null ? "Creating your secure payment link..." : "Re-opening your secure payment page...");
+            status.setText(
+                    linkId == null ? "Creating your secure payment link..." : "Re-opening your secure payment page...");
             final long amountPaise = Math.round(bookingAmount * 100);
             Thread t = new Thread(() -> {
                 try {
                     PaymentGateway.Link link = linkId == null || linkId.isEmpty()
-                            ? PaymentGateway.linkFor(holdBookingId, amountPaise, "SportSync - " + venueName, AppSession.getDisplayName(), AppSession.getEmail())
+                            ? PaymentGateway.linkFor(holdBookingId, amountPaise, "SportSync - " + venueName,
+                                    AppSession.getDisplayName(), AppSession.getEmail())
                             : PaymentGateway.fetch(linkId);
                     if (link == null || link.url == null || link.url.isEmpty()) {
-                        link = PaymentGateway.linkFor(holdBookingId, amountPaise, "SportSync - " + venueName, AppSession.getDisplayName(), AppSession.getEmail());
+                        link = PaymentGateway.linkFor(holdBookingId, amountPaise, "SportSync - " + venueName,
+                                AppSession.getDisplayName(), AppSession.getEmail());
                     }
                     final PaymentGateway.Link ready = link;
                     linkId = ready.id;
@@ -263,10 +281,12 @@ public class Razorpay {
                         boolean opened = openInBrowser(ready.url);
                         if (opened) {
                             status.setStyle("-fx-font-size: 12px; -fx-text-fill: #3fb950;");
-                            status.setText("\u2713 Secure payment page opened in your browser. Pay there, then tap \"I've paid - verify & confirm\".");
+                            status.setText(
+                                    "\u2713 Secure payment page opened in your browser. Pay there, then tap \"I've paid - verify & confirm\".");
                         } else {
                             status.setStyle("-fx-font-size: 12px; -fx-text-fill: #d29922;");
-                            status.setText("Could not open your browser automatically. Open this link to pay: " + ready.url);
+                            status.setText(
+                                    "Could not open your browser automatically. Open this link to pay: " + ready.url);
                         }
                     });
                 } catch (PaymentGateway.GatewayException e) {
@@ -318,13 +338,15 @@ public class Razorpay {
                             confirmPaid(linkId, status);
                         } else if ("expired".equalsIgnoreCase(st) || "cancelled".equalsIgnoreCase(st)) {
                             status.setStyle("-fx-font-size: 12px; -fx-text-fill: #f85149;");
-                            status.setText("That payment link is " + st + " - nothing was charged. Tap \"Proceed to Secure Payment\" for a fresh one.");
+                            status.setText("That payment link is " + st
+                                    + " - nothing was charged. Tap \"Proceed to Secure Payment\" for a fresh one.");
                             linkId = null;
                             linkUrl = null;
                             BookingController.attachPaymentLink(holdBookingId, null, null);
                         } else {
                             status.setStyle("-fx-font-size: 12px; -fx-text-fill: #d29922;");
-                            status.setText("The gateway has not received this payment yet (status: " + st + "). Finish it in the browser, "
+                            status.setText("The gateway has not received this payment yet (status: " + st
+                                    + "). Finish it in the browser, "
                                     + "then tap \"I've paid\" again. Nothing is confirmed until the payment goes through.");
                         }
                     });
@@ -357,12 +379,14 @@ public class Razorpay {
         });
 
         // ---------- card ----------
-        VBox card = new VBox(16, badge, titleLabel, subtitle, summary, amountLabel, amountValue, holdLine, payButton, verifyButton, status, backButton, hint);
+        VBox card = new VBox(16, badge, titleLabel, subtitle, summary, amountLabel, amountValue, holdLine, payButton,
+                verifyButton, status, backButton, hint);
         card.setPadding(new Insets(32));
         card.setMaxWidth(560);
         card.setPrefWidth(560);
-        // wrapped labels need a hard width inside a centred VBox, otherwise they collapse to one clipped line
-        for (Label l : new Label[]{subtitle, holdLine, status, hint}) {
+        // wrapped labels need a hard width inside a centred VBox, otherwise they
+        // collapse to one clipped line
+        for (Label l : new Label[] { subtitle, holdLine, status, hint }) {
             l.setMaxWidth(560 - 64);
             l.setPrefWidth(560 - 64);
             l.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
@@ -376,21 +400,24 @@ public class Razorpay {
         root.setStyle("-fx-background-color: #0d1117;");
 
         // live hold countdown while the page is open
-        javafx.animation.Timeline tick = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(30), e -> {
-            if (root.getScene() == null) {
-                return;
-            }
-            refreshHoldLine(holdLine);
-            if (holdBookingId != null && !isTournamentEntry()) {
-                BookingModel current = BookingController.getBookingById(holdBookingId);
-                if (current != null && current.getStatus() != null && current.getStatus().toUpperCase().contains("CANCEL")) {
-                    status.setStyle("-fx-font-size: 12px; -fx-text-fill: #f85149;");
-                    status.setText("Your reservation expired - nothing was charged. Go back and book the hour again if it is still free.");
-                    payButton.setDisable(true);
-                    verifyButton.setDisable(true);
-                }
-            }
-        }));
+        javafx.animation.Timeline tick = new javafx.animation.Timeline(
+                new javafx.animation.KeyFrame(javafx.util.Duration.seconds(30), e -> {
+                    if (root.getScene() == null) {
+                        return;
+                    }
+                    refreshHoldLine(holdLine);
+                    if (holdBookingId != null && !isTournamentEntry()) {
+                        BookingModel current = BookingController.getBookingById(holdBookingId);
+                        if (current != null && current.getStatus() != null
+                                && current.getStatus().toUpperCase().contains("CANCEL")) {
+                            status.setStyle("-fx-font-size: 12px; -fx-text-fill: #f85149;");
+                            status.setText(
+                                    "Your reservation expired - nothing was charged. Go back and book the hour again if it is still free.");
+                            payButton.setDisable(true);
+                            verifyButton.setDisable(true);
+                        }
+                    }
+                }));
         tick.setCycleCount(javafx.animation.Animation.INDEFINITE);
         tick.play();
         root.sceneProperty().addListener((obs, o, n) -> {
@@ -411,7 +438,9 @@ public class Razorpay {
         holdLine.setText(label.isEmpty() ? "" : "\u23F3 " + label + " - complete the payment to confirm");
     }
 
-    /** The gateway said PAID: confirm the booking / team entry and show the pass. */
+    /**
+     * The gateway said PAID: confirm the booking / team entry and show the pass.
+     */
     private void confirmPaid(String paymentRef, Label status) {
         BookingModel booking;
         if (isTournamentEntry()) {
@@ -422,13 +451,15 @@ public class Razorpay {
                 return;
             }
             status.setStyle("-fx-font-size: 12px; -fx-text-fill: #f85149;");
-            status.setText("The payment went through but the tournament can no longer accept the entry (it started, ended or was cancelled). "
-                    + "The amount is queued for refund - see My Bookings.");
+            status.setText(
+                    "The payment went through but the tournament can no longer accept the entry (it started, ended or was cancelled). "
+                            + "The amount is queued for refund - see My Bookings.");
             return;
         }
         booking = BookingController.markBookingPaid(holdBookingId, paymentRef);
         if (booking == null) {
-            // the hold expired while the player was on the gateway page: the money is real, so record it for refund
+            // the hold expired while the player was on the gateway page: the money is real,
+            // so record it for refund
             BookingModel b = BookingController.getBookingById(holdBookingId);
             if (b != null) {
                 b.setPaymentStatus("REFUND_PENDING");
@@ -460,7 +491,10 @@ public class Razorpay {
         return row;
     }
 
-    /** Opens the hosted payment page; falls back to JavaFX host services when AWT Desktop is unavailable. */
+    /**
+     * Opens the hosted payment page; falls back to JavaFX host services when AWT
+     * Desktop is unavailable.
+     */
     private static boolean openInBrowser(String url) {
         try {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
@@ -478,7 +512,10 @@ public class Razorpay {
         }
     }
 
-    /** Kept for the T&C clause: which key pair is in use (test keys = no real money). */
+    /**
+     * Kept for the T&C clause: which key pair is in use (test keys = no real
+     * money).
+     */
     public static String activeKeyId() {
         return PaymentGateway.keyId();
     }
